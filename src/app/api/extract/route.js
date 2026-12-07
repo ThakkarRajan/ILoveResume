@@ -75,8 +75,15 @@ export async function POST(request) {
 
   const text = await upstream.text();
   if (upstream.status === 401) {
-    console.error(`extract upstream 401 (base=${base}) — check BACKEND_API_SECRET on host + Firebase`);
-    return Response.json({ error: "Could not process PDF on server." }, { status: 502 });
+    console.error(`extract upstream 401 (base=${base}) — BACKEND_API_SECRET mismatch or missing on host`);
+    return Response.json(
+      {
+        error:
+          "Resume service auth failed. On Vercel set BACKEND_API_SECRET to the same value as Firebase functions:secrets:set BACKEND_API_SECRET (no quotes), then redeploy.",
+        code: "backend_auth",
+      },
+      { status: 503 }
+    );
   }
   if (upstream.status >= 500) {
     console.error(`extract upstream ${upstream.status} (base=${base}):`, text.slice(0, 500));
