@@ -27,9 +27,6 @@ export default function HighlightsEditor({
     showHighlightAdded(/certific/i.test(placeholder));
   };
 
-  const rowsForText = (text, { min = 2, max = 10 } = {}) =>
-    Math.min(max, Math.max(min, (String(text || "").split("\n").length || 1) + 1));
-
   const listClass = variant === "compact" ? "editor-bullet-list editor-bullet-list-compact" : "editor-bullet-list";
 
   return (
@@ -39,9 +36,8 @@ export default function HighlightsEditor({
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           onKeyDown={handleAddKeyDown}
-          rows={rowsForText(inputValue)}
           placeholder={placeholder}
-          className="input-field leading-snug"
+          className="input-field input-field-auto leading-snug"
         />
         <p className="mt-1 text-xs text-[var(--muted)]">
           <span className="font-medium text-[var(--text-secondary)]">Enter</span> saves a bullet.{" "}
@@ -66,8 +62,7 @@ export default function HighlightsEditor({
                   next[index] = e.target.value;
                   onChange(next);
                 }}
-                rows={rowsForText(highlight)}
-                className="input-field leading-snug"
+                className="input-field input-field-auto leading-snug"
                 placeholder="Edit bullet…"
                 spellCheck
               />

@@ -3,6 +3,17 @@ const LOCAL_BACKEND =
 const PROD_BACKEND =
   "https://us-central1-resumecreation-fbc67.cloudfunctions.net/backend";
 
+function normalizeSecret(value) {
+  let t = String(value ?? "").trim();
+  if (
+    (t.startsWith("'") && t.endsWith("'")) ||
+    (t.startsWith('"') && t.endsWith('"'))
+  ) {
+    t = t.slice(1, -1);
+  }
+  return t;
+}
+
 /**
  * Server-only backend URL + shared secret headers.
  * Prefer BACKEND_API_BASE / BACKEND_API_SECRET (never NEXT_PUBLIC_*).
@@ -35,13 +46,16 @@ export function getBackendBase() {
  * @param {Record<string, string>} [extra]
  */
 export function backendHeaders(extra = {}) {
-  const secret =
-    process.env.BACKEND_API_SECRET ||
-    process.env.BACKEND_API_KEY ||
-    "";
+  const secret = normalizeSecret(
+    process.env.BACKEND_API_SECRET || process.env.BACKEND_API_KEY || ""
+  );
   const headers = { ...extra };
   if (secret) {
     headers["X-Backend-Secret"] = secret;
+  } else if (process.env.NODE_ENV === "development") {
+    console.warn(
+      "BACKEND_API_SECRET missing in .env.local — Cloud Functions will return 401"
+    );
   }
   return headers;
 }

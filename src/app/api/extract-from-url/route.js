@@ -40,6 +40,22 @@ export async function POST(request) {
   });
 
   const text = await upstream.text();
+  if (upstream.status === 401 && process.env.NODE_ENV === "development") {
+    let hint = "Upstream backend returned 401. Check BACKEND_API_SECRET matches AIResumePro-backend .env";
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed.detail === "Unauthorized") {
+        hint =
+          "Backend secret mismatch. Set the same BACKEND_API_SECRET in ILoveResume/.env.local and AIResumePro-backend/.env, then restart Next + emulator.";
+      }
+    } catch {
+      // keep generic hint
+    }
+    return Response.json(
+      { error: hint, upstream: text },
+      { status: 401 }
+    );
+  }
   return new Response(text, {
     status: upstream.status,
     headers: {
