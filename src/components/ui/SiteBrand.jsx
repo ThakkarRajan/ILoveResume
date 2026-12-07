@@ -5,7 +5,7 @@ import Image from "next/image";
 export default function SiteBrand({
   href = "/",
   label = "I Love Resumes home",
-  priority = false,
+  priority = true,
   className = "site-brand",
 }) {
   return (

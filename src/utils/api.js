@@ -31,6 +31,7 @@ export async function processText(resumeText, jobDescription) {
     method: "POST",
     headers,
     body: JSON.stringify({
+      mode: "tailor",
       resume_text: resumeText,
       job_description: jobDescription,
     }),

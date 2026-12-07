@@ -54,3 +54,24 @@ export function getFriendlyError(backendError, source = "extract") {
   }
   return FALLBACK;
 }
+
+/** HTTP status from Next API proxy → short UI copy. */
+export function getFriendlyHttpError(status, backendError, source = "extract") {
+  if (status === 413) {
+    return source === "process"
+      ? "Resume or job post too long — shorten and try again."
+      : "File or text too large — use a smaller PDF or paste.";
+  }
+  if (status === 422) {
+    return source === "extract"
+      ? "That file doesn't look like a resume."
+      : "Couldn't tailor this input — check resume + job text.";
+  }
+  if (status === 429) {
+    return "Too many requests — wait a minute and retry.";
+  }
+  return getFriendlyError(
+    typeof backendError === "string" ? backendError : "",
+    source
+  );
+}

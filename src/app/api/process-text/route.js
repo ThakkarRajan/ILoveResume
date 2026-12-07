@@ -27,6 +27,7 @@ export async function POST(request) {
     return Response.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
+  const mode = typeof body?.mode === "string" ? body.mode : "tailor";
   const resume_text = typeof body?.resume_text === "string" ? body.resume_text : "";
   const job_description =
     typeof body?.job_description === "string" ? body.job_description : "";
@@ -48,7 +49,7 @@ export async function POST(request) {
     upstream = await fetch(`${base}/process-text`, {
       method: "POST",
       headers: backendHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({ resume_text, job_description }),
+      body: JSON.stringify({ mode, resume_text, job_description }),
     });
   } catch (err) {
     console.error(`process-text upstream fetch failed (base=${base})`, err);

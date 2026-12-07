@@ -6,6 +6,7 @@
 export function getEmptyResumeDraft() {
   return {
     name: "Jordan Lee",
+    headline: "Product-focused software developer",
     contact: {
       email: "jordan.lee@email.com",
       phone: "+1 (555) 010-2030",

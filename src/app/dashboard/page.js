@@ -28,7 +28,8 @@ import {
   showFileDeleteSuccess,
   showFileDeleteError
 } from "../../utils/toast";
-import { getFriendlyError } from "../../utils/errorMessages.js";
+import { getFriendlyError, getFriendlyHttpError } from "../../utils/errorMessages.js";
+import { normalizeStructuredResume } from "../../utils/normalizeStructuredResume.js";
 import { motion, AnimatePresence } from "framer-motion";
 import { query, where, getDocs } from "firebase/firestore";
 import { 
@@ -488,7 +489,9 @@ export default function Dashboard() {
           clearTimeout(timeoutId);
           if (!extractRes.ok) {
             const errData = await extractRes.json().catch(() => ({}));
-            showFileUploadError(getFriendlyError(errData?.error, "extract"));
+            showFileUploadError(
+              getFriendlyHttpError(extractRes.status, errData?.error, "extract")
+            );
             dismissToast(extractToast);
             setLoading(false);
             setProgress(0);
@@ -552,7 +555,7 @@ export default function Dashboard() {
           clearTimeout(timeoutId);
           if (!extractRes.ok) {
             const errData = await extractRes.json().catch(() => ({}));
-            showError(getFriendlyError(errData?.error, "extract"));
+            showError(getFriendlyHttpError(extractRes.status, errData?.error, "extract"));
             dismissToast(extractToast);
             setLoading(false);
             setProgress(0);
@@ -623,7 +626,7 @@ export default function Dashboard() {
         const processRes = await processText(resumeText, jobText);
         if (!processRes.ok) {
           const errData = await processRes.json().catch(() => ({}));
-          const msg = getFriendlyError(errData?.error, "process");
+          const msg = getFriendlyHttpError(processRes.status, errData?.error, "process");
           if (processRes.status === 503) {
             retryCount++;
             if (retryCount >= maxRetries) {
@@ -654,25 +657,16 @@ export default function Dashboard() {
           setLoadingPhase('idle');
           return { success: false };
         }
-        const structured = aiData.structured;
-        if (structured.certificates !== undefined && structured.tailored_certificates === undefined) {
-          structured.tailored_certificates = structured.certificates;
+        const structured = normalizeStructuredResume(aiData.structured);
+        if (!structured) {
+          dismissToast(aiToast);
+          showError("Something broke");
+          setLoading(false);
+          setProgress(0);
+          setLoadingPhase("idle");
+          return { success: false };
         }
-        const toArray = (v) => (!v ? [] : Array.isArray(v) ? v : Object.values(v));
-        const normEdu = (edu) => {
-          if (!edu || typeof edu !== "object") return { program: "", school: "", location: "", start: "", end: "", highlights: ["", ""] };
-          return {
-            program: (edu.program || edu.degree || edu.area || edu.studyType || "").trim(),
-            school: (edu.school || edu.institution || edu.university || edu.college || "").trim(),
-            location: (edu.location || edu.city || "").trim(),
-            start: (edu.start || edu.startDate || "").trim(),
-            end: (edu.end || edu.endDate || "").trim(),
-            highlights: Array.isArray(edu.highlights) ? edu.highlights : edu.courses ? [].concat(edu.courses) : ["", ""],
-          };
-        };
-        structured.education = toArray(structured.education).map(normEdu);
-        structured.tailored_experience = toArray(structured.tailored_experience);
-        structured.projects = toArray(structured.projects);
+        aiData.structured = structured;
         dismissToast(aiToast);
         break;
       } catch (processError) {

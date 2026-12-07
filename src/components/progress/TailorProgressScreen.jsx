@@ -239,6 +239,7 @@ export default function TailorProgressScreen({
             width={512}
             height={454}
             className="tailor-progress-logo"
+            priority
           />
           <Image
             src="/logo-text.png"
@@ -246,6 +247,7 @@ export default function TailorProgressScreen({
             width={900}
             height={95}
             className="tailor-progress-wordmark"
+            priority
           />
         </div>
 
@@ -377,6 +379,7 @@ export function ResultProgressScreen({ title, subtitle }) {
             width={512}
             height={454}
             className="tailor-progress-logo"
+            priority
           />
           <Image
             src="/logo-text.png"
@@ -384,6 +387,7 @@ export function ResultProgressScreen({ title, subtitle }) {
             width={900}
             height={95}
             className="tailor-progress-wordmark"
+            priority
           />
         </div>
         <PhaseStage phase="ai" reduceMotion={reduceMotion} />

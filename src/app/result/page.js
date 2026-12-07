@@ -38,7 +38,8 @@ import {
   CheckCircle,
   AlertCircle,
   ArrowLeft,
-  Star
+  Star,
+  ExternalLink
 } from "lucide-react";
 import { getAuth, onAuthStateChanged } from "firebase/auth";
 import "../../utils/firebase.js";
@@ -55,8 +56,10 @@ import CertificatesSectionEditor from "../../components/editor/CertificatesSecti
 import { ResultProgressScreen } from "../../components/progress/TailorProgressScreen";
 import {
   CONTACT_LINK_FIELDS,
+  contactUrlForField,
   displayContactLinkValue,
 } from "../../utils/resumeContactUrls.js";
+import { normalizeStructuredResume } from "../../utils/normalizeStructuredResume.js";
 
 function ResultLoadingScreen({ title, subtitle }) {
   return <ResultProgressScreen title={title} subtitle={subtitle} />;
@@ -132,16 +135,18 @@ export default function ResultPage() {
         setTimeout(() => router.push("/dashboard"), 3000);
         return;
       }
-      // Normalize list fields (backend may return objects with numeric keys)
-      const normalized = { ...parsed };
-      normalized.education = normalizeList(parsed.education).map(normalizeEducationEntry);
-      normalized.tailored_experience = normalizeList(parsed.tailored_experience);
-      normalized.projects = normalizeList(parsed.projects);
-      normalized.tailored_certificates = Array.isArray(parsed.tailored_certificates)
-        ? parsed.tailored_certificates
-        : Array.isArray(parsed.certificates)
-          ? parsed.certificates
-          : [];
+      const normalized =
+        normalizeStructuredResume({
+          ...parsed,
+          education: normalizeList(parsed.education).map(normalizeEducationEntry),
+          tailored_experience: normalizeList(parsed.tailored_experience),
+          projects: normalizeList(parsed.projects),
+          tailored_certificates: Array.isArray(parsed.tailored_certificates)
+            ? parsed.tailored_certificates
+            : Array.isArray(parsed.certificates)
+              ? parsed.certificates
+              : [],
+        }) ?? parsed;
       setResumeData(normalized);
     } catch (err) {
       setError("We couldn't read this draft. Returning you to the dashboard…");
@@ -644,6 +649,16 @@ export default function ResultPage() {
                                 />
                               </div>
 
+                              <div className="md:col-span-2">
+                                <label className="form-label">Headline</label>
+                                <input
+                                  value={unescapeHtml(resumeData.headline || "")}
+                                  onChange={(e) => handleChange("headline", null, e.target.value)}
+                                  className="input-field"
+                                  placeholder="e.g. Full Stack Web and Mobile Developer"
+                                />
+                              </div>
+
                               {Object.entries(resumeData.contact || {}).map(([key, val]) => {
                                 const Icon = getContactIcon(key);
                                 const linkField = CONTACT_LINK_FIELDS[key];
@@ -653,6 +668,7 @@ export default function ResultPage() {
                                 const placeholder = linkField
                                   ? linkField.placeholder
                                   : `Add your ${key}`;
+                                const openUrl = linkField ? contactUrlForField(key, displayVal) : null;
                                 return (
                                   <div key={key}>
                                     <label className="form-label capitalize">{key}</label>
@@ -678,6 +694,18 @@ export default function ResultPage() {
                                           autoComplete="off"
                                           spellCheck={false}
                                         />
+                                        {openUrl ? (
+                                          <a
+                                            href={openUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="flex shrink-0 items-center gap-1 border-l border-[var(--border)] bg-zinc-50 px-2.5 text-xs font-medium text-blue-700 hover:bg-blue-50 sm:px-3 sm:text-sm"
+                                            aria-label={`Open ${key} link in new tab`}
+                                          >
+                                            <ExternalLink className="h-4 w-4" aria-hidden />
+                                            <span className="hidden sm:inline">Check</span>
+                                          </a>
+                                        ) : null}
                                       </div>
                                     ) : (
                                       <div className="relative">

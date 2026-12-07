@@ -91,7 +91,10 @@ function pickBackendBase(candidate) {
  */
 export function getBackendBase() {
   const explicit = pickBackendBase(
-    process.env.BACKEND_API_BASE || process.env.API_BASE || ""
+    process.env.BACKEND_URL ||
+      process.env.BACKEND_API_BASE ||
+      process.env.API_BASE ||
+      ""
   );
   if (explicit) {
     return explicit;

@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveAs } from "file-saver";
-import { PDFDocument, rgb, StandardFonts, PDFName, PDFString } from "pdf-lib";
 import {
   Document,
   Packer,
@@ -31,105 +30,31 @@ import AppPageLayout from "../../components/ui/AppPageLayout";
 import AppPageHeader from "../../components/ui/AppPageHeader";
 import ExportAccessGate, { canExportResume } from "../../components/legal/ExportAccessGate";
 import "../../utils/firebase.js";
-import { toGithubUrl, toLinkedInUrl, toWebsiteUrl } from "../../utils/resumeContactUrls.js";
-
-const getEduProgram = (edu) => (edu?.program || edu?.degree || edu?.area || edu?.studyType || "").trim() || "";
-const getEduSchool = (edu) => (edu?.school || edu?.institution || edu?.university || edu?.college || "").trim() || "";
-const getEduLocation = (edu) => (edu?.location || edu?.city || "").trim() || "";
-const getEduStart = (edu) => (edu?.start || edu?.startDate || "").trim() || "";
-const getEduEnd = (edu) => (edu?.end || edu?.endDate || "").trim() || "";
-
-const norm = (v) => (typeof v === "string" ? v.trim() : "");
-
-/**
- * pdf-lib StandardFonts use WinAnsi. Newlines + many Unicode glyphs throw
- * "WinAnsi cannot encode" and abort PDF generation.
- */
-const toPdfSafeText = (raw) =>
-  String(raw ?? "")
-    .replace(/\r\n|\r|\n|\t/g, " ")
-    .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
-    .replace(/[\u201C\u201D\u201E]/g, '"')
-    .replace(/[\u2013\u2014\u2212]/g, "-")
-    .replace(/\u2026/g, "...")
-    .replace(/[\u2022\u25CF\u25E6\u00B7]/g, "-")
-    .replace(/\u00A0/g, " ")
-    .replace(/[^\x20-\x7E\xA0-\xFF]/g, "")
-    .replace(/ {2,}/g, " ")
-    .trim();
-
-/** Non-empty sections only — used by Word + PDF export */
-const hasSummary = (data) => norm(data?.tailored_summary).length > 0;
-
-const getNonEmptyExperiences = (data) => {
-  const list = Array.isArray(data?.tailored_experience) ? data.tailored_experience : [];
-  return list.filter((exp) => {
-    if (!exp || typeof exp !== "object") return false;
-    const hl = (exp.highlights || []).filter((h) => norm(h));
-    return (
-      norm(exp.company) ||
-      norm(exp.title) ||
-      norm(exp.location) ||
-      norm(exp.start) ||
-      norm(exp.end) ||
-      hl.length > 0
-    );
-  });
-};
-
-const hasExperience = (data) => getNonEmptyExperiences(data).length > 0;
-
-const getSkillsEntries = (data) => {
-  const skills = data?.tailored_skills;
-  if (!skills || typeof skills !== "object" || Array.isArray(skills)) return [];
-  return Object.entries(skills).filter(([cat, arr]) => {
-    if (!norm(cat)) return false;
-    const list = Array.isArray(arr) ? arr : [];
-    return list.some((s) => norm(s));
-  });
-};
-
-const hasSkills = (data) => getSkillsEntries(data).length > 0;
-
-const getNonEmptyProjects = (data) => {
-  const list = Array.isArray(data?.projects) ? data.projects : [];
-  return list.filter((proj) => {
-    if (!proj || typeof proj !== "object") return false;
-    const techArr = Array.isArray(proj.tech)
-      ? proj.tech.filter((t) => norm(t))
-      : norm(proj.tech)
-        ? [String(proj.tech).trim()]
-        : [];
-    const hl = (proj.highlights || []).filter((h) => norm(h));
-    return norm(proj.title) || techArr.length > 0 || hl.length > 0;
-  });
-};
-
-const hasProjects = (data) => getNonEmptyProjects(data).length > 0;
-
-const getNonEmptyEducation = (data) => {
-  const eduArray = Array.isArray(data?.education)
-    ? data.education
-    : Object.values(data?.education || {});
-  return eduArray.filter((edu) => {
-    const program = getEduProgram(edu);
-    const school = getEduSchool(edu);
-    const location = getEduLocation(edu);
-    const start = getEduStart(edu);
-    const end = getEduEnd(edu);
-    const highlights = Array.isArray(edu?.highlights) ? edu.highlights.filter((h) => norm(h)) : [];
-    return !!(program || school || location || start || end || highlights.length);
-  });
-};
-
-const hasEducation = (data) => getNonEmptyEducation(data).length > 0;
-
-const getNonEmptyCertificates = (data) => {
-  const list = Array.isArray(data?.tailored_certificates) ? data.tailored_certificates : [];
-  return list.filter((c) => norm(typeof c === "string" ? c : String(c ?? "")));
-};
-
-const hasCertificates = (data) => getNonEmptyCertificates(data).length > 0;
+import { buildResumePdfBytes } from "../../utils/resumePdfExport.js";
+import {
+  EXPORT_SECTION,
+  buildContactLines,
+  formatEducationDates,
+  formatEducationProgramLine,
+  formatEducationSchoolLine,
+  formatExperienceDates,
+  formatExperienceRoleLine,
+  formatProjectHeading,
+  getNonEmptyCertificates,
+  getNonEmptyEducation,
+  getNonEmptyExperiences,
+  getNonEmptyProjects,
+  getResumeHeadline,
+  getSkillsEntries,
+  hasCertificates,
+  hasEducation,
+  hasExperience,
+  hasProjects,
+  hasSkills,
+  hasSummary,
+  norm,
+  partitionProjectHighlights,
+} from "../../utils/resumeExportFormat.js";
 
 export default function WordDownloadPage() {
   const [user, setUser] = useState(null);
@@ -196,60 +121,55 @@ export default function WordDownloadPage() {
       );
     }
 
-    const sep = () => new TextRun({ text: " | ", size: 20 });
-    const contactChildren = [];
-    const contact = resumeData.contact || {};
-    const addPart = (child) => {
-      if (contactChildren.length) contactChildren.push(sep());
-      contactChildren.push(child);
-    };
-    if (contact.location) addPart(new TextRun({ text: contact.location, size: 20 }));
-    if (contact.email) addPart(new TextRun({ text: contact.email, size: 20 }));
-    if (contact.website) {
-      const url = toWebsiteUrl(contact.website);
-      addPart(
-        url
-          ? new ExternalHyperlink({
-              children: [new TextRun({ text: contact.website, size: 20, style: "Hyperlink" })],
-              link: url,
-            })
-          : new TextRun({ text: contact.website, size: 20 })
-      );
-    }
-    if (contact.phone) addPart(new TextRun({ text: contact.phone, size: 20 }));
-    if (contact.github) {
-      const url = toGithubUrl(contact.github);
-      addPart(
-        url
-          ? new ExternalHyperlink({
-              children: [new TextRun({ text: contact.github, size: 20, style: "Hyperlink" })],
-              link: url,
-            })
-          : new TextRun({ text: contact.github, size: 20 })
-      );
-    }
-    if (contact.linkedin) {
-      const url = toLinkedInUrl(contact.linkedin);
-      addPart(
-        url
-          ? new ExternalHyperlink({
-              children: [new TextRun({ text: contact.linkedin, size: 20, style: "Hyperlink" })],
-              link: url,
-            })
-          : new TextRun({ text: contact.linkedin, size: 20 })
+    const headline = getResumeHeadline(resumeData);
+    if (headline) {
+      sections.push(
+        new Paragraph({
+          children: [new TextRun({ text: headline, size: 22 })],
+          alignment: AlignmentType.CENTER,
+          spacing: { after: 100 },
+        })
       );
     }
 
-    if (contactChildren.length) sections.push(
-      new Paragraph({
+    const buildContactParagraph = (segments) => {
+      const sep = () => new TextRun({ text: " | ", size: 20 });
+      const contactChildren = [];
+      const addPart = (child) => {
+        if (contactChildren.length) contactChildren.push(sep());
+        contactChildren.push(child);
+      };
+      segments.forEach((seg) => {
+        if (seg.url) {
+          addPart(
+            new ExternalHyperlink({
+              children: [new TextRun({ text: seg.text, size: 20, style: "Hyperlink" })],
+              link: seg.url,
+            })
+          );
+        } else {
+          addPart(new TextRun({ text: seg.text, size: 20 }));
+        }
+      });
+      if (!contactChildren.length) return null;
+      return new Paragraph({
         children: contactChildren,
         alignment: AlignmentType.CENTER,
-        spacing: { after: 200 },
-      })
-    );
+        spacing: { after: 80 },
+      });
+    };
+
+    const { line1, line2 } = buildContactLines(resumeData.contact);
+    const contactPara1 = buildContactParagraph(line1);
+    const contactPara2 = buildContactParagraph(line2);
+    if (contactPara1) sections.push(contactPara1);
+    if (contactPara2) sections.push(contactPara2);
+    if (contactPara1 || contactPara2) {
+      sections.push(new Paragraph({ spacing: { after: 120 }, children: [] }));
+    }
 
     if (hasSummary(resumeData)) {
-      sections.push(...sectionHeader("SUMMARY"));
+      sections.push(...sectionHeader(EXPORT_SECTION.SUMMARY));
       sections.push(
         new Paragraph({
           children: [new TextRun({ text: resumeData.tailored_summary || "", size: 20 })],
@@ -257,28 +177,34 @@ export default function WordDownloadPage() {
       );
     }
 
+    if (hasSkills(resumeData)) {
+      sections.push(...sectionHeader(EXPORT_SECTION.SKILLS));
+      getSkillsEntries(resumeData).forEach(([cat, skills]) => {
+        const list = (Array.isArray(skills) ? skills : []).filter((s) => norm(s));
+        sections.push(
+          new Paragraph({
+            children: [
+              new TextRun({ text: `${cat}: `, bold: true, size: 20 }),
+              new TextRun({ text: list.join(", "), size: 20 }),
+            ],
+          })
+        );
+      });
+    }
+
     if (hasExperience(resumeData)) {
-      sections.push(...sectionHeader("EXPERIENCE"));
+      sections.push(...sectionHeader(EXPORT_SECTION.EXPERIENCE));
       getNonEmptyExperiences(resumeData).forEach((exp) => {
         sections.push(
           new Paragraph({
             tabStops: [{ type: TabStopType.RIGHT, position: TabStopPosition.MAX }],
             children: [
-              new TextRun({ text: exp.company || "", size: 20 }),
+              new TextRun({ text: formatExperienceRoleLine(exp), bold: true, size: 20 }),
               new TextRun({
-                text: `\t${exp.start || ""} – ${exp.end || ""}`,
+                text: `\t${formatExperienceDates(exp)}`,
                 bold: true,
                 size: 20,
               }),
-            ],
-          })
-        );
-        sections.push(
-          new Paragraph({
-            tabStops: [{ type: TabStopType.RIGHT, position: TabStopPosition.MAX }],
-            children: [
-              new TextRun({ text: exp.title || "", size: 20 }),
-              new TextRun({ text: `\t${exp.location || ""}`, size: 20 }),
             ],
           })
         );
@@ -295,39 +221,23 @@ export default function WordDownloadPage() {
       });
     }
 
-    if (hasSkills(resumeData)) {
-      sections.push(...sectionHeader("SKILLS"));
-      getSkillsEntries(resumeData).forEach(([cat, skills]) => {
-        const list = (Array.isArray(skills) ? skills : []).filter((s) => norm(s));
-        sections.push(
-          new Paragraph({
-            children: [
-              new TextRun({ text: `${cat}: `, bold: true, size: 20 }),
-              new TextRun({ text: list.join(", "), size: 20 }),
-            ],
-          })
-        );
-      });
-    }
-
     if (hasProjects(resumeData)) {
-      sections.push(...sectionHeader("PROJECTS"));
+      sections.push(...sectionHeader(EXPORT_SECTION.PROJECTS));
       getNonEmptyProjects(resumeData).forEach((proj) => {
-        const techStr = Array.isArray(proj.tech)
-          ? `Tech: ${proj.tech.filter((t) => norm(t)).join(", ")}`
-          : norm(proj.tech)
-            ? `Tech: ${proj.tech}`
-            : "";
         sections.push(
           new Paragraph({
-            tabStops: [{ type: TabStopType.RIGHT, position: TabStopPosition.MAX }],
-            children: [
-              new TextRun({ text: proj.title || "", bold: true, size: 20 }),
-              new TextRun({ text: techStr ? `\t${techStr}` : "", size: 20 }),
-            ],
+            children: [new TextRun({ text: formatProjectHeading(proj), bold: true, size: 20 })],
           })
         );
-        (proj.highlights || [])
+        const { urlLines, bullets } = partitionProjectHighlights(proj.highlights);
+        urlLines.forEach((line) =>
+          sections.push(
+            new Paragraph({
+              children: [new TextRun({ text: line, size: 20 })],
+            })
+          )
+        );
+        bullets
           .filter((hl) => norm(hl))
           .forEach((hl) =>
             sections.push(
@@ -341,20 +251,15 @@ export default function WordDownloadPage() {
     }
 
     if (hasEducation(resumeData)) {
-      sections.push(...sectionHeader("EDUCATION"));
+      sections.push(...sectionHeader(EXPORT_SECTION.EDUCATION));
       getNonEmptyEducation(resumeData).forEach((edu) => {
-        const program = getEduProgram(edu);
-        const school = getEduSchool(edu);
-        const location = getEduLocation(edu);
-        const start = getEduStart(edu);
-        const end = getEduEnd(edu);
         sections.push(
           new Paragraph({
             tabStops: [{ type: TabStopType.RIGHT, position: TabStopPosition.MAX }],
             children: [
-              new TextRun({ text: program, italics: true, size: 20 }),
+              new TextRun({ text: formatEducationProgramLine(edu), bold: true, size: 20 }),
               new TextRun({
-                text: `\t${start} – ${end}`,
+                text: `\t${formatEducationDates(edu)}`,
                 bold: true,
                 size: 20,
               }),
@@ -363,18 +268,14 @@ export default function WordDownloadPage() {
         );
         sections.push(
           new Paragraph({
-            tabStops: [{ type: TabStopType.RIGHT, position: TabStopPosition.MAX }],
-            children: [
-              new TextRun({ text: school, bold: true, size: 20 }),
-              new TextRun({ text: `\t${location}`, italics: true, size: 20 }),
-            ],
+            children: [new TextRun({ text: formatEducationSchoolLine(edu), size: 20 })],
           })
         );
       });
     }
 
     if (hasCertificates(resumeData)) {
-      sections.push(...sectionHeader("CERTIFICATES"));
+      sections.push(...sectionHeader(EXPORT_SECTION.CERTIFICATES));
       getNonEmptyCertificates(resumeData).forEach((cert) => {
         sections.push(
           new Paragraph({
@@ -407,276 +308,7 @@ export default function WordDownloadPage() {
   };
 
   const generateAndSetPdf = async (data) => {
-    const CM_TO_PT = 28.35;
-    const MARGIN_TOP = CM_TO_PT * 1;
-    const MARGIN_BOTTOM = CM_TO_PT * 1;
-    const MARGIN_LEFT = CM_TO_PT * 1.0;
-    const MARGIN_RIGHT = CM_TO_PT * 1.0;
-    const PAGE_WIDTH = 595.28;
-    const PAGE_HEIGHT = 841.89;
-    const usableWidth = PAGE_WIDTH - MARGIN_LEFT - MARGIN_RIGHT;
-    const LINE_SPACING = 12;
-
-    const pdfDoc = await PDFDocument.create();
-    const font = await pdfDoc.embedFont(StandardFonts.TimesRoman);
-    const boldFont = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
-    const italicFont = await pdfDoc.embedFont(StandardFonts.TimesRomanItalic);
-
-    let page = pdfDoc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
-    let y = PAGE_HEIGHT - MARGIN_TOP;
-    const newPage = () => {
-      page = pdfDoc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
-      y = PAGE_HEIGHT - MARGIN_TOP;
-    };
-
-    const drawText = (text, opts = {}) => {
-      const {
-        size = 11,
-        bold = false,
-        italics = false,
-        indent = 0,
-        maxWidth = usableWidth,
-        align = "left",
-      } = opts;
-      const safe = toPdfSafeText(text);
-      if (!safe) return;
-      const textFont = italics ? italicFont : bold ? boldFont : font;
-      const words = safe.split(" ");
-      let line = "";
-
-      words.forEach((word, i) => {
-        const testLine = line ? `${line} ${word}` : word;
-        const testWidth = textFont.widthOfTextAtSize(testLine, size);
-
-        if (testWidth > maxWidth && line) {
-          if (y < MARGIN_BOTTOM + LINE_SPACING) newPage();
-          const lineWidth = textFont.widthOfTextAtSize(line, size);
-          const x0 =
-            align === "center"
-              ? MARGIN_LEFT + (usableWidth - lineWidth) / 2
-              : MARGIN_LEFT + indent;
-          page.drawText(line, {
-            x: x0,
-            y,
-            size,
-            font: textFont,
-            color: rgb(0, 0, 0),
-          });
-          y -= LINE_SPACING;
-          line = word;
-        } else {
-          line = testLine;
-        }
-
-        if (i === words.length - 1 && line) {
-          if (y < MARGIN_BOTTOM + LINE_SPACING) newPage();
-          const lineWidth = textFont.widthOfTextAtSize(line, size);
-          const x0 =
-            align === "center"
-              ? MARGIN_LEFT + (usableWidth - lineWidth) / 2
-              : MARGIN_LEFT + indent;
-          page.drawText(line, {
-            x: x0,
-            y,
-            size,
-            font: textFont,
-            color: rgb(0, 0, 0),
-          });
-          y -= LINE_SPACING;
-        }
-      });
-    };
-
-    const sectionHeader = (title) => {
-      y -= 4;
-      if (y < MARGIN_BOTTOM + LINE_SPACING * 3) newPage();
-      drawText(title, { size: 12, bold: true });
-      page.drawLine({
-        start: { x: MARGIN_LEFT, y: y + 4 },
-        end: { x: PAGE_WIDTH - MARGIN_RIGHT, y: y + 4 },
-        thickness: 1,
-        color: rgb(0, 0, 0),
-      });
-      y -= 8;
-    };
-
-    if (norm(data.name)) {
-      drawText(data.name, { size: 16, bold: true, align: "center" });
-    }
-    const contact = data.contact || {};
-    const contactSegments = [];
-    if (contact.location) contactSegments.push({ text: contact.location });
-    if (contact.email) contactSegments.push({ text: contact.email });
-    if (contact.website) {
-      const url = toWebsiteUrl(contact.website);
-      contactSegments.push({ text: contact.website, url });
-    }
-    if (contact.phone) contactSegments.push({ text: contact.phone });
-    if (contact.github) {
-      const url = toGithubUrl(contact.github);
-      contactSegments.push({ text: contact.github, url });
-    }
-    if (contact.linkedin) {
-      const url = toLinkedInUrl(contact.linkedin);
-      contactSegments.push({ text: contact.linkedin, url });
-    }
-    if (contactSegments.length) {
-      const size = 10;
-      const sep = " | ";
-      const sepWidth = font.widthOfTextAtSize(sep, size);
-      const safeSegments = contactSegments
-        .map((s) => ({ ...s, text: toPdfSafeText(s.text) }))
-        .filter((s) => s.text);
-      let totalWidth = Math.max(0, safeSegments.length - 1) * sepWidth;
-      safeSegments.forEach((s) => {
-        totalWidth += font.widthOfTextAtSize(s.text, size);
-      });
-      let x = MARGIN_LEFT + (usableWidth - totalWidth) / 2;
-      if (y < MARGIN_BOTTOM + LINE_SPACING) newPage();
-      const linkRefs = [];
-      safeSegments.forEach((seg, i) => {
-        if (i) x += sepWidth;
-        const w = font.widthOfTextAtSize(seg.text, size);
-        page.drawText(seg.text, { x, y, size, font, color: rgb(0, 0, 0) });
-        if (seg.url) {
-          const linkAnnot = pdfDoc.context.obj({
-            Type: PDFName.of("Annot"),
-            Subtype: PDFName.of("Link"),
-            Rect: [x, y - 2, x + w, y + size + 2],
-            Border: [0, 0, 0],
-            A: {
-              Type: PDFName.of("Action"),
-              S: PDFName.of("URI"),
-              URI: PDFString.of(seg.url),
-            },
-          });
-          linkRefs.push(pdfDoc.context.register(linkAnnot));
-        }
-        x += w;
-      });
-      if (linkRefs.length) {
-        page.node.set(PDFName.of("Annots"), pdfDoc.context.obj(linkRefs));
-      }
-      y -= LINE_SPACING;
-    }
-
-    if (hasSummary(data)) {
-      sectionHeader("SUMMARY");
-      drawText(data.tailored_summary || "", { size: 11 });
-    }
-
-    if (hasExperience(data)) {
-      sectionHeader("EXPERIENCE");
-      getNonEmptyExperiences(data).forEach((exp) => {
-        drawText(`${exp.company || ""} (${exp.start || ""} - ${exp.end || ""})`, {
-          size: 11,
-          bold: true,
-        });
-        drawText(`${exp.title || ""} - ${exp.location || ""}`, { size: 11, italics: true });
-        (exp.highlights || [])
-          .filter((hl) => norm(hl))
-          .forEach((hl) => drawText(`-  ${hl}`, { size: 10, indent: 15 }));
-        y -= 4;
-      });
-    }
-
-    if (hasSkills(data)) {
-      sectionHeader("SKILLS");
-      getSkillsEntries(data).forEach(([cat, skills]) => {
-        const list = (Array.isArray(skills) ? skills : []).filter((s) => norm(s));
-        const label = toPdfSafeText(`${cat}:`);
-        const rest = toPdfSafeText(list.join(", "));
-        if (!label && !rest) return;
-        if (y < MARGIN_BOTTOM + LINE_SPACING) newPage();
-        const size = 11;
-        if (label) {
-          page.drawText(label, {
-            x: MARGIN_LEFT,
-            y,
-            size,
-            font: boldFont,
-            color: rgb(0, 0, 0),
-          });
-        }
-        if (rest) {
-          const labelWidth = label ? boldFont.widthOfTextAtSize(`${label} `, size) : 0;
-          const words = rest.split(" ");
-          let line = "";
-          let xPad = labelWidth;
-          words.forEach((word, i) => {
-            const testLine = line ? `${line} ${word}` : word;
-            const testWidth = font.widthOfTextAtSize(testLine, size);
-            if (testWidth > usableWidth - xPad && line) {
-              page.drawText(line, {
-                x: MARGIN_LEFT + xPad,
-                y,
-                size,
-                font,
-                color: rgb(0, 0, 0),
-              });
-              y -= LINE_SPACING;
-              if (y < MARGIN_BOTTOM + LINE_SPACING) newPage();
-              xPad = 0;
-              line = word;
-            } else {
-              line = testLine;
-            }
-            if (i === words.length - 1 && line) {
-              page.drawText(line, {
-                x: MARGIN_LEFT + xPad,
-                y,
-                size,
-                font,
-                color: rgb(0, 0, 0),
-              });
-              y -= LINE_SPACING;
-            }
-          });
-        } else {
-          y -= LINE_SPACING;
-        }
-      });
-    }
-
-    if (hasProjects(data)) {
-      sectionHeader("PROJECTS");
-      getNonEmptyProjects(data).forEach((proj) => {
-        const techArray = Array.isArray(proj.tech)
-          ? proj.tech.filter((t) => norm(t))
-          : (proj.tech || "").split(",").map((t) => t.trim()).filter(Boolean);
-        const techPart = techArray.length ? ` | Tech: ${techArray.join(", ")}` : "";
-        drawText(`${proj.title || ""}${techPart}`, { size: 11, bold: true });
-        (proj.highlights || [])
-          .filter((hl) => norm(hl))
-          .forEach((hl) => drawText(`-  ${hl}`, { size: 10, indent: 15 }));
-        y -= 4;
-      });
-    }
-
-    if (hasEducation(data)) {
-      sectionHeader("EDUCATION");
-      getNonEmptyEducation(data).forEach((edu) => {
-        const program = getEduProgram(edu);
-        const school = getEduSchool(edu);
-        const location = getEduLocation(edu);
-        const start = getEduStart(edu);
-        const end = getEduEnd(edu);
-        drawText(`${program} (${start} - ${end})`, { size: 11, bold: true });
-        drawText(`${school} - ${location}`, { size: 11, italics: true });
-        (edu.highlights || [])
-          .filter((hl) => norm(hl))
-          .forEach((hl) => drawText(`-  ${hl}`, { size: 10, indent: 15 }));
-      });
-    }
-
-    if (hasCertificates(data)) {
-      sectionHeader("CERTIFICATES");
-      getNonEmptyCertificates(data).forEach((cert) =>
-        drawText(`-  ${cert}`, { size: 10, indent: 15 })
-      );
-    }
-
-    const pdfBytes = await pdfDoc.save();
+    const pdfBytes = await buildResumePdfBytes(data);
     const blob = new Blob([pdfBytes], { type: "application/pdf" });
     const url = URL.createObjectURL(blob);
     setPdfUrl(url);
@@ -707,283 +339,15 @@ export default function WordDownloadPage() {
     setDownloadType("pdf");
 
     try {
-      const CM_TO_PT = 28.35;
-      const MARGIN_TOP = CM_TO_PT * 1;
-      const MARGIN_BOTTOM = CM_TO_PT * 1;
-      const MARGIN_LEFT = CM_TO_PT * 1.0;
-      const MARGIN_RIGHT = CM_TO_PT * 1.0;
-      const PAGE_WIDTH = 595.28;
-      const PAGE_HEIGHT = 841.89;
-      const usableWidth = PAGE_WIDTH - MARGIN_LEFT - MARGIN_RIGHT;
-      const LINE_SPACING = 12;
-
-      const pdfDoc = await PDFDocument.create();
-      const font = await pdfDoc.embedFont(StandardFonts.TimesRoman);
-      const boldFont = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
-      const italicFont = await pdfDoc.embedFont(StandardFonts.TimesRomanItalic);
-
-      let page = pdfDoc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
-      let y = PAGE_HEIGHT - MARGIN_TOP;
-
-      const newPage = () => {
-        page = pdfDoc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
-        y = PAGE_HEIGHT - MARGIN_TOP;
-      };
-
-      const drawText = (text, opts = {}) => {
-        const {
-          size = 11,
-          bold = false,
-          italics = false,
-          indent = 0,
-          maxWidth = usableWidth,
-          align = "left",
-        } = opts;
-        const safe = toPdfSafeText(text);
-        if (!safe) return;
-        const textFont = italics ? italicFont : bold ? boldFont : font;
-        const words = safe.split(" ");
-        let line = "";
-
-        words.forEach((word, i) => {
-          const testLine = line ? `${line} ${word}` : word;
-          const testWidth = textFont.widthOfTextAtSize(testLine, size);
-
-          if (testWidth > maxWidth && line) {
-            if (y < MARGIN_BOTTOM + LINE_SPACING) newPage();
-            const lineWidth = textFont.widthOfTextAtSize(line, size);
-            const x0 =
-              align === "center"
-                ? MARGIN_LEFT + (usableWidth - lineWidth) / 2
-                : MARGIN_LEFT + indent;
-            page.drawText(line, {
-              x: x0,
-              y,
-              size,
-              font: textFont,
-              color: rgb(0, 0, 0),
-            });
-            y -= LINE_SPACING;
-            line = word;
-          } else {
-            line = testLine;
-          }
-
-          if (i === words.length - 1 && line) {
-            if (y < MARGIN_BOTTOM + LINE_SPACING) newPage();
-            const lineWidth = textFont.widthOfTextAtSize(line, size);
-            const x0 =
-              align === "center"
-                ? MARGIN_LEFT + (usableWidth - lineWidth) / 2
-                : MARGIN_LEFT + indent;
-            page.drawText(line, {
-              x: x0,
-              y,
-              size,
-              font: textFont,
-              color: rgb(0, 0, 0),
-            });
-            y -= LINE_SPACING;
-          }
-        });
-      };
-
-      const sectionHeader = (title) => {
-        y -= 4;
-        if (y < MARGIN_BOTTOM + LINE_SPACING * 3) newPage();
-        drawText(title, { size: 12, bold: true });
-        page.drawLine({
-          start: { x: MARGIN_LEFT, y: y + 4 },
-          end: { x: PAGE_WIDTH - MARGIN_RIGHT, y: y + 4 },
-          thickness: 1,
-          color: rgb(0, 0, 0),
-        });
-        y -= 8;
-      };
-
-      if (norm(resumeData.name)) {
-        drawText(resumeData.name, { size: 16, bold: true, align: "center" });
-      }
-      const contact = resumeData.contact || {};
-      const contactSegments = [];
-      if (contact.location) contactSegments.push({ text: contact.location });
-      if (contact.email) contactSegments.push({ text: contact.email });
-      if (contact.website) {
-        const url = toWebsiteUrl(contact.website);
-        contactSegments.push({ text: contact.website, url });
-      }
-      if (contact.phone) contactSegments.push({ text: contact.phone });
-      if (contact.github) {
-        const url = toGithubUrl(contact.github);
-        contactSegments.push({ text: contact.github, url });
-      }
-      if (contact.linkedin) {
-        const url = toLinkedInUrl(contact.linkedin);
-        contactSegments.push({ text: contact.linkedin, url });
-      }
-      if (contactSegments.length) {
-        const size = 10;
-        const sep = " | ";
-        const sepWidth = font.widthOfTextAtSize(sep, size);
-        const safeSegments = contactSegments
-          .map((s) => ({ ...s, text: toPdfSafeText(s.text) }))
-          .filter((s) => s.text);
-        let totalWidth = Math.max(0, safeSegments.length - 1) * sepWidth;
-        safeSegments.forEach((s) => {
-          totalWidth += font.widthOfTextAtSize(s.text, size);
-        });
-        let x = MARGIN_LEFT + (usableWidth - totalWidth) / 2;
-        if (y < MARGIN_BOTTOM + LINE_SPACING) newPage();
-        const linkRefs = [];
-        safeSegments.forEach((seg, i) => {
-          if (i) x += sepWidth;
-          const w = font.widthOfTextAtSize(seg.text, size);
-          page.drawText(seg.text, { x, y, size, font, color: rgb(0, 0, 0) });
-          if (seg.url) {
-            const linkAnnot = pdfDoc.context.obj({
-              Type: PDFName.of("Annot"),
-              Subtype: PDFName.of("Link"),
-              Rect: [x, y - 2, x + w, y + size + 2],
-              Border: [0, 0, 0],
-              A: {
-                Type: PDFName.of("Action"),
-                S: PDFName.of("URI"),
-                URI: PDFString.of(seg.url),
-              },
-            });
-            linkRefs.push(pdfDoc.context.register(linkAnnot));
-          }
-          x += w;
-        });
-        if (linkRefs.length) {
-          page.node.set(PDFName.of("Annots"), pdfDoc.context.obj(linkRefs));
-        }
-        y -= LINE_SPACING;
-      }
-
-      if (hasSummary(resumeData)) {
-        sectionHeader("SUMMARY");
-        drawText(resumeData.tailored_summary || "", { size: 11 });
-      }
-
-      if (hasExperience(resumeData)) {
-        sectionHeader("EXPERIENCE");
-        getNonEmptyExperiences(resumeData).forEach((exp) => {
-          drawText(`${exp.company || ""} (${exp.start || ""} - ${exp.end || ""})`, {
-            size: 11,
-            bold: true,
-          });
-          drawText(`${exp.title || ""} - ${exp.location || ""}`, { size: 11, italics: true });
-          (exp.highlights || [])
-            .filter((hl) => norm(hl))
-            .forEach((hl) => drawText(`-  ${hl}`, { size: 10, indent: 15 }));
-          y -= 4;
-        });
-      }
-
-      if (hasSkills(resumeData)) {
-        sectionHeader("SKILLS");
-        getSkillsEntries(resumeData).forEach(([cat, skills]) => {
-          const list = (Array.isArray(skills) ? skills : []).filter((s) => norm(s));
-          const label = toPdfSafeText(`${cat}:`);
-          const rest = toPdfSafeText(list.join(", "));
-          if (!label && !rest) return;
-          if (y < MARGIN_BOTTOM + LINE_SPACING) newPage();
-          const size = 11;
-          if (label) {
-            page.drawText(label, {
-              x: MARGIN_LEFT,
-              y,
-              size,
-              font: boldFont,
-              color: rgb(0, 0, 0),
-            });
-          }
-          if (rest) {
-            const labelWidth = label ? boldFont.widthOfTextAtSize(`${label} `, size) : 0;
-            const words = rest.split(" ");
-            let line = "";
-            let xPad = labelWidth;
-            words.forEach((word, i) => {
-              const testLine = line ? `${line} ${word}` : word;
-              const testWidth = font.widthOfTextAtSize(testLine, size);
-              if (testWidth > usableWidth - xPad && line) {
-                page.drawText(line, {
-                  x: MARGIN_LEFT + xPad,
-                  y,
-                  size,
-                  font,
-                  color: rgb(0, 0, 0),
-                });
-                y -= LINE_SPACING;
-                if (y < MARGIN_BOTTOM + LINE_SPACING) newPage();
-                xPad = 0;
-                line = word;
-              } else {
-                line = testLine;
-              }
-              if (i === words.length - 1 && line) {
-                page.drawText(line, {
-                  x: MARGIN_LEFT + xPad,
-                  y,
-                  size,
-                  font,
-                  color: rgb(0, 0, 0),
-                });
-                y -= LINE_SPACING;
-              }
-            });
-          } else {
-            y -= LINE_SPACING;
-          }
-        });
-      }
-
-      if (hasProjects(resumeData)) {
-        sectionHeader("PROJECTS");
-        getNonEmptyProjects(resumeData).forEach((proj) => {
-          const techArray = Array.isArray(proj.tech)
-            ? proj.tech.filter((t) => norm(t))
-            : (proj.tech || "").split(",").map((t) => t.trim()).filter(Boolean);
-          const techPart = techArray.length ? ` | Tech: ${techArray.join(", ")}` : "";
-          drawText(`${proj.title || ""}${techPart}`, { size: 11, bold: true });
-          (proj.highlights || [])
-            .filter((hl) => norm(hl))
-            .forEach((hl) => drawText(`-  ${hl}`, { size: 10, indent: 15 }));
-          y -= 4;
-        });
-      }
-
-      if (hasEducation(resumeData)) {
-        sectionHeader("EDUCATION");
-        getNonEmptyEducation(resumeData).forEach((edu) => {
-          const program = getEduProgram(edu);
-          const school = getEduSchool(edu);
-          const location = getEduLocation(edu);
-          const start = getEduStart(edu);
-          const end = getEduEnd(edu);
-          drawText(`${program} (${start} - ${end})`, { size: 11, bold: true });
-          drawText(`${school} - ${location}`, { size: 11, italics: true });
-          (edu.highlights || [])
-            .filter((hl) => norm(hl))
-            .forEach((hl) => drawText(`-  ${hl}`, { size: 10, indent: 15 }));
-        });
-      }
-
-      if (hasCertificates(resumeData)) {
-        sectionHeader("CERTIFICATES");
-        getNonEmptyCertificates(resumeData).forEach((cert) =>
-          drawText(`-  ${cert}`, { size: 10, indent: 15 })
-        );
-      }
-
-      const pdfBytes = await pdfDoc.save();
+      const pdfBytes = await buildResumePdfBytes(resumeData);
       const blob = new Blob([pdfBytes], { type: "application/pdf" });
       const url = URL.createObjectURL(blob);
-      setPdfUrl(url);
-      const firstName = resumeData.name?.split(' ')[0] || 'resume';
-      const fileName = `${firstName}_resume.pdf`;
-      saveAs(blob, fileName);
+      setPdfUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return url;
+      });
+      const firstName = resumeData.name?.split(" ")[0] || "resume";
+      saveAs(blob, `${firstName}_resume.pdf`);
     } catch (error) {
       setError("Failed to generate PDF document. Please try again.");
     } finally {
