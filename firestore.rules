@@ -1,0 +1,42 @@
+rules_version = '2';
+
+// Firestore Security Rules for ILoveResume
+// Data model: submissions/{userEmail}/entries/{entryId}
+// App paths use email.toLowerCase() — compare emails with .lower() on both sides.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function emailOwner(email) {
+      return request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() == email.lower();
+    }
+
+    // submissions/{email}/entries/{entryId} — per-user mirror of resumeSubmissions
+    match /submissions/{email}/entries/{entryId} {
+      allow read, create, delete: if emailOwner(email);
+
+      allow update: if false;
+    }
+
+    // resumeSubmissions/{submissionId} — filter in console by userId, sourceType, status, createdAt
+    match /resumeSubmissions/{submissionId} {
+      allow read: if request.auth != null
+        && resource.data.userId == request.auth.uid;
+
+      allow create: if request.auth != null
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.submissionId == submissionId;
+
+      allow delete: if request.auth != null
+        && resource.data.userId == request.auth.uid;
+
+      allow update: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

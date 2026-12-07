@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, query, where, orderBy } from "firebase/firestore";
 import { db } from "../../utils/firebase";
 import { User, FileText, Calendar, ChevronDown, ChevronUp } from "lucide-react";
 import { getAuth, onAuthStateChanged } from "firebase/auth";
@@ -39,13 +39,40 @@ export default function MyProfilePage() {
   const fetchUserSubmissions = async () => {
     try {
       const email = user?.email?.toLowerCase();
-      if (!email) return;
-      const entriesRef = collection(db, `submissions/${email}/entries`);
-      const snapshot = await getDocs(entriesRef);
+      const uid = user?.uid;
+      if (!email || !uid) return;
+
       const fetched = [];
-      snapshot.forEach((doc) => {
-        fetched.push({ id: doc.id, ...doc.data() });
+      const seen = new Set();
+
+      try {
+        const primaryQ = query(
+          collection(db, "resumeSubmissions"),
+          where("userId", "==", uid),
+          orderBy("createdAt", "desc"),
+        );
+        const primarySnap = await getDocs(primaryQ);
+        primarySnap.forEach((snap) => {
+          seen.add(snap.id);
+          fetched.push({ id: snap.id, ...snap.data() });
+        });
+      } catch {
+        // index may be deploying — fall back below
+      }
+
+      const entriesRef = collection(db, `submissions/${email}/entries`);
+      const legacySnap = await getDocs(entriesRef);
+      legacySnap.forEach((snap) => {
+        if (seen.has(snap.id)) return;
+        fetched.push({ id: snap.id, ...snap.data() });
       });
+
+      fetched.sort((a, b) => {
+        const aMs = a.createdAt?.toMillis?.() ?? a.uploadedAt?.toMillis?.() ?? 0;
+        const bMs = b.createdAt?.toMillis?.() ?? b.uploadedAt?.toMillis?.() ?? 0;
+        return bMs - aMs;
+      });
+
       setSubmissions(fetched);
     } catch {
       // ignore fetch errors — UI stays empty

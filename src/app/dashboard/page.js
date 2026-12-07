@@ -9,8 +9,9 @@ import {
   getDownloadURL,
   listAll,
   deleteObject,
+  getMetadata,
 } from "firebase/storage";
-import { collection, addDoc, Timestamp } from "firebase/firestore";
+import { collection, doc, deleteDoc } from "firebase/firestore";
 import { storage, db } from "../../utils/firebase.js";
 import { 
   showSuccess, 
@@ -29,7 +30,7 @@ import {
 } from "../../utils/toast";
 import { getFriendlyError } from "../../utils/errorMessages.js";
 import { motion, AnimatePresence } from "framer-motion";
-import { query, where, getDocs, deleteDoc } from "firebase/firestore";
+import { query, where, getDocs } from "firebase/firestore";
 import { 
   Upload, 
   FileText, 
@@ -55,6 +56,13 @@ import {
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup } from "firebase/auth";
 import { wakeBackend, processText, extractPdf, extractFromUrl } from "../../utils/api.js";
 import { sanitizeResumeFileName } from "../../utils/safeFileName.js";
+import {
+  createSubmissionId,
+  legacyResumeFolderPrefix,
+  recordResumeSubmission,
+  resumeStorageObjectPath,
+  resumeUploadMetadata,
+} from "../../utils/resumeStorage.js";
 import {
   buildResumeUploadCache,
   getReusableResumeUpload,
@@ -186,52 +194,75 @@ export default function Dashboard() {
   }, []);
 
   const fetchUploadedResumes = async () => {
-    if (!user?.email) return;
+    if (!user?.email || !user?.uid) return;
 
     try {
-      const folderRef = ref(
-        storage,
-        `resumes/${user.email.toLowerCase()}/`
-      );
-      const result = await listAll(folderRef);
+      const email = user.email.toLowerCase();
+      const [primaryListing, legacyListing] = await Promise.all([
+        listAll(ref(storage, `users/${user.uid}/resumes/`)).catch(() => ({ items: [] })),
+        listAll(ref(storage, legacyResumeFolderPrefix(email))).catch(() => ({ items: [] })),
+      ]);
 
-      if (!result?.items?.length) {
+      const items = [
+        ...(primaryListing.items || []),
+        ...(legacyListing.items || []),
+      ];
+
+      if (!items.length) {
         setUploadedResumes([]);
         return;
       }
 
       const files = await Promise.all(
-        result.items.map(async (item) => {
+        items.map(async (item) => {
           try {
             const url = await getDownloadURL(item);
+            let displayName = item.name;
+            let submissionId = "";
+            if (item.name.endsWith(".pdf")) {
+              submissionId = item.name.replace(/\.pdf$/i, "");
+            }
+            try {
+              const meta = await getMetadata(item);
+              if (meta?.customMetadata?.originalFileName) {
+                displayName = meta.customMetadata.originalFileName;
+              }
+              if (meta?.customMetadata?.submissionId) {
+                submissionId = meta.customMetadata.submissionId;
+              }
+            } catch {
+              // metadata optional for legacy files
+            }
             return {
-              name: item.name,
-              fullName: item.name,
+              name: displayName,
+              fullName: displayName,
               path: item.fullPath,
               url,
+              submissionId,
             };
-          } catch (err) {
+          } catch {
             return null;
           }
         })
       );
 
       setUploadedResumes(files.filter(Boolean));
-    } catch (error) {
+    } catch {
       showError("Couldn't load your files");
       setUploadedResumes([]);
     }
   };
 
   const handleDelete = async (file) => {
-    if (!user?.email) return;
+    if (!user?.email || !user?.uid) return;
     try {
       const email = user.email.toLowerCase();
-      const expectedPrefix = `resumes/${email}/`;
+      const uidPrefix = `users/${user.uid}/resumes/`;
+      const legacyPrefix = legacyResumeFolderPrefix(email);
       if (
         !file?.path ||
         typeof file.path !== "string" ||
-        !file.path.startsWith(expectedPrefix) ||
+        (!file.path.startsWith(uidPrefix) && !file.path.startsWith(legacyPrefix)) ||
         file.path.includes("..")
       ) {
         showFileDeleteError();
@@ -240,12 +271,21 @@ export default function Dashboard() {
 
       await deleteObject(ref(storage, file.path));
 
+      const submissionId = file.submissionId || "";
+      const firestoreDeletes = [];
+      if (submissionId) {
+        firestoreDeletes.push(
+          deleteDoc(doc(db, "resumeSubmissions", submissionId)),
+          deleteDoc(doc(db, "submissions", email, "entries", submissionId)),
+        );
+      }
       const entriesRef = collection(db, `submissions/${email}/entries`);
       const q = query(entriesRef, where("fileName", "==", file.name));
       const snapshot = await getDocs(q);
-
-      const batchDeletes = snapshot.docs.map((doc) => deleteDoc(doc.ref));
-      await Promise.all(batchDeletes);
+      snapshot.docs.forEach((snap) => {
+        firestoreDeletes.push(deleteDoc(snap.ref));
+      });
+      await Promise.all(firestoreDeletes);
 
       showFileDeleteSuccess();
       setSelectedResume(null);
@@ -315,10 +355,12 @@ export default function Dashboard() {
   const uploadResume = async (authUser = user) => {
     let fileURL = "";
     let fileName = "";
-    let resumeText = "";
+    let submissionId = createSubmissionId();
+    let storagePath = "";
+    let sourceType = uploadMode === "pdf" ? "pdf" : "text";
     if (uploadMode === "pdf") {
       if (pdfFile) {
-        if (!authUser?.email) {
+        if (!authUser?.email || !authUser?.uid) {
           return { success: false };
         }
         const userEmail = authUser.email.toLowerCase();
@@ -326,11 +368,15 @@ export default function Dashboard() {
         if (reused) {
           fileURL = reused.fileURL;
           fileName = reused.fileName;
+          submissionId = reused.submissionId;
+          storagePath = reused.path;
         } else {
           fileName = sanitizeResumeFileName(pdfFile.name);
+          submissionId = createSubmissionId();
+          storagePath = resumeStorageObjectPath(authUser.uid, submissionId);
           setLoadingPhase("upload");
           setUploadAttempts(1);
-          const storageRef = ref(storage, `resumes/${userEmail}/${fileName}`);
+          const storageRef = ref(storage, storagePath);
           const uploadToast = showLoading("Uploading...");
           let uploadSuccess = false;
           let uploadAttemptsLocal = 0;
@@ -338,6 +384,11 @@ export default function Dashboard() {
             try {
               await uploadBytes(storageRef, pdfFile, {
                 contentType: "application/pdf",
+                customMetadata: resumeUploadMetadata({
+                  uid: authUser.uid,
+                  submissionId,
+                  displayFileName: fileName,
+                }),
               });
               fileURL = await getDownloadURL(storageRef);
               if (!fileURL) throw new Error("File upload failed. Please try again.");
@@ -371,7 +422,8 @@ export default function Dashboard() {
           uploadedPdfCacheRef.current = buildResumeUploadCache(pdfFile, {
             fileURL,
             fileName,
-            path: `resumes/${userEmail}/${fileName}`,
+            path: storagePath,
+            submissionId,
           });
           fetchUploadedResumes();
         }
@@ -382,6 +434,8 @@ export default function Dashboard() {
           const url = await getDownloadURL(fileRef);
           fileURL = url;
           fileName = selectedResume.name;
+          submissionId = selectedResume.submissionId || submissionId;
+          storagePath = selectedResume.path || storagePath;
           if (!fileURL) throw new Error("Selected file not accessible. Please try again.");
         } catch (urlError) {
           showFileUploadError("Selected file not accessible. Please try again.");
@@ -398,33 +452,19 @@ export default function Dashboard() {
         setLoadingPhase('idle');
         return { success: false };
       }
-      const firestoreEmail = authUser?.email?.toLowerCase();
-      if (firestoreEmail) {
-        try {
-          await addDoc(collection(db, `submissions/${firestoreEmail}/entries`), {
-            jobText,
-            resumeUrl: fileURL,
-            uploadedAt: Timestamp.now(),
-            fileName: fileName,
-          });
-        } catch (firestoreError) {}
-      }
-      return { success: true, fileURL, fileName };
+      return {
+        success: true,
+        fileURL,
+        fileName,
+        submissionId,
+        storagePath,
+        sourceType,
+      };
     } else {
-      // Text resume
       fileName = `text-resume-${Date.now()}.txt`;
-      const email = authUser?.email?.toLowerCase();
-      if (email) {
-        try {
-          await addDoc(collection(db, `submissions/${email}/entries`), {
-            jobText,
-            resumeText: textResume,
-            uploadedAt: Timestamp.now(),
-            fileName: fileName,
-          });
-        } catch (firestoreError) {}
-      }
-      return { success: true, fileName };
+      submissionId = createSubmissionId();
+      sourceType = "text";
+      return { success: true, fileName, submissionId, sourceType };
     }
   };
 
@@ -572,7 +612,7 @@ export default function Dashboard() {
   };
 
   // Refactored: Run AI
-  const runAI = async (resumeText, jobText, fileName) => {
+  const runAI = async (resumeText, jobText, fileName, submissionContext = {}) => {
     setLoadingPhase("ai");
     let aiData = null;
     let retryCount = 0;
@@ -652,6 +692,25 @@ export default function Dashboard() {
     localStorage.setItem("tailoredResume", JSON.stringify(aiData.structured));
     setAiData(aiData.structured);
     saveToRecentResults(aiData.structured, jobText);
+    if (submissionContext?.submissionId && user?.uid && user?.email) {
+      try {
+        await recordResumeSubmission({
+          submissionId: submissionContext.submissionId,
+          uid: user.uid,
+          email: user.email,
+          jobText,
+          sourceType: submissionContext.sourceType || "pdf",
+          displayFileName: fileName,
+          storagePath: submissionContext.storagePath || "",
+          resumeUrl: submissionContext.fileURL || "",
+          resumeText:
+            submissionContext.sourceType === "text" ? resumeText : "",
+          status: "completed",
+        });
+      } catch {
+        // activity log is optional; tailoring still succeeded
+      }
+    }
     stopProgressSimulation();
     setProgress(100);
     setShowResultSkeleton(true);
@@ -748,7 +807,17 @@ export default function Dashboard() {
         return;
       }
       // 3. AI
-      const aiResult = await runAI(extractResult.resumeText, jobText, extractResult.fileName);
+      const aiResult = await runAI(
+        extractResult.resumeText,
+        jobText,
+        extractResult.fileName,
+        {
+          submissionId: uploadResult.submissionId,
+          sourceType: uploadResult.sourceType,
+          storagePath: uploadResult.storagePath,
+          fileURL: uploadResult.fileURL,
+        },
+      );
       t = mark("ai", t);
       if (timingEnabled) {
         console.log(

@@ -11,21 +11,22 @@ export function pdfFileCacheKey(file) {
   return `${name}|${size}|${lastModified}`;
 }
 
-/** @returns {{ fileURL: string, fileName: string, path: string } | null} */
+/** @returns {{ fileURL: string, fileName: string, path: string, submissionId: string } | null} */
 export function getReusableResumeUpload(cache, file) {
   if (!cache || !file) return null;
   const key = pdfFileCacheKey(file);
   if (!key || cache.key !== key) return null;
-  if (!cache.fileURL || !cache.fileName || !cache.path) return null;
+  if (!cache.fileURL || !cache.fileName || !cache.path || !cache.submissionId) return null;
   return {
     fileURL: cache.fileURL,
     fileName: cache.fileName,
     path: cache.path,
+    submissionId: cache.submissionId,
   };
 }
 
-export function buildResumeUploadCache(file, { fileURL, fileName, path }) {
+export function buildResumeUploadCache(file, { fileURL, fileName, path, submissionId }) {
   const key = pdfFileCacheKey(file);
-  if (!key || !fileURL || !fileName || !path) return null;
-  return { key, fileURL, fileName, path };
+  if (!key || !fileURL || !fileName || !path || !submissionId) return null;
+  return { key, fileURL, fileName, path, submissionId };
 }

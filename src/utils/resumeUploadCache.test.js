@@ -14,7 +14,8 @@ describe("resumeUploadCache", () => {
     const cache = buildResumeUploadCache(fileA, {
       fileURL: "https://example.com/a.pdf",
       fileName: "abc-resume.pdf",
-      path: "resumes/u@x.com/abc-resume.pdf",
+      path: "users/uid-1/resumes/sub-1.pdf",
+      submissionId: "sub-1",
     });
     assert.equal(cache.key, pdfFileCacheKey(fileA));
     assert.equal(cache.fileURL, "https://example.com/a.pdf");
@@ -24,13 +25,15 @@ describe("resumeUploadCache", () => {
     const cache = buildResumeUploadCache(fileA, {
       fileURL: "https://example.com/a.pdf",
       fileName: "abc-resume.pdf",
-      path: "resumes/u@x.com/abc-resume.pdf",
+      path: "users/uid-1/resumes/sub-1.pdf",
+      submissionId: "sub-1",
     });
     const reused = getReusableResumeUpload(cache, fileA);
     assert.deepEqual(reused, {
       fileURL: "https://example.com/a.pdf",
       fileName: "abc-resume.pdf",
-      path: "resumes/u@x.com/abc-resume.pdf",
+      path: "users/uid-1/resumes/sub-1.pdf",
+      submissionId: "sub-1",
     });
   });
 
@@ -38,7 +41,8 @@ describe("resumeUploadCache", () => {
     const cache = buildResumeUploadCache(fileA, {
       fileURL: "https://example.com/a.pdf",
       fileName: "abc-resume.pdf",
-      path: "resumes/u@x.com/abc-resume.pdf",
+      path: "users/uid-1/resumes/sub-1.pdf",
+      submissionId: "sub-1",
     });
     assert.equal(getReusableResumeUpload(cache, fileB), null);
     assert.equal(getReusableResumeUpload(null, fileA), null);

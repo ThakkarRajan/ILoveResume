@@ -1,0 +1,48 @@
+rules_version = '2';
+
+// Firebase Storage Security Rules for ILoveResume
+// Primary: users/{uid}/resumes/{submissionId}.pdf (filterable metadata)
+// Legacy: resumes/{userEmail}/{fileName}
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function emailOwner(email) {
+      return request.auth != null
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() == email.lower();
+    }
+
+    function uidOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    // users/{uid}/resumes/{fileName} — uid-scoped PDF library (submissionId.pdf)
+    match /users/{userId}/resumes/{fileName} {
+      allow read: if uidOwner(userId);
+
+      allow create: if uidOwner(userId)
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType == 'application/pdf';
+
+      allow delete: if uidOwner(userId);
+
+      allow update: if false;
+    }
+
+    // resumes/{email}/{fileName} - legacy uploads (read/delete only for migration)
+    match /resumes/{email}/{fileName} {
+      allow read: if emailOwner(email);
+
+      allow create: if false;
+
+      allow delete: if emailOwner(email);
+
+      allow update: if false;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
