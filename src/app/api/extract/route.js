@@ -6,6 +6,8 @@ import { PDF_MAX_BYTES, PDF_MAX_LABEL } from "../../../utils/pdfLimits.js";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
+const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
+
 export async function POST(request) {
   const auth = await requireFirebaseUser(request);
   if (auth.error) return auth.error;
@@ -21,46 +23,40 @@ export async function POST(request) {
     );
   }
 
-  let formData;
-  try {
-    formData = await request.formData();
-  } catch {
+  const contentType = request.headers.get("content-type") || "";
+  if (!contentType.includes("multipart/form-data")) {
     return Response.json({ error: "Invalid multipart body" }, { status: 400 });
   }
 
-  const file = formData.get("file");
-  if (!file || typeof file === "string") {
-    return Response.json({ error: "file is required" }, { status: 400 });
-  }
-
-  const type = file.type || "";
-  const name = typeof file.name === "string" ? file.name.toLowerCase() : "";
-  if (type !== "application/pdf" && !name.endsWith(".pdf")) {
-    return Response.json({ error: "Only PDF files are allowed" }, { status: 415 });
-  }
-
-  if (typeof file.size === "number" && file.size > PDF_MAX_BYTES) {
+  const contentLength = Number(request.headers.get("content-length") || 0);
+  if (contentLength > PDF_MAX_BYTES + MULTIPART_OVERHEAD_BYTES) {
     return Response.json(
       { error: `File too large (max ${PDF_MAX_LABEL})` },
       { status: 413 }
     );
   }
 
-  const bytes = await file.arrayBuffer();
-  const forward = new FormData();
-  forward.append(
-    "file",
-    new Blob([bytes], { type: type || "application/pdf" }),
-    file.name || "resume.pdf"
-  );
+  let body;
+  try {
+    body = await request.arrayBuffer();
+  } catch {
+    return Response.json({ error: "Invalid multipart body" }, { status: 400 });
+  }
+
+  if (body.byteLength > PDF_MAX_BYTES + MULTIPART_OVERHEAD_BYTES) {
+    return Response.json(
+      { error: `File too large (max ${PDF_MAX_LABEL})` },
+      { status: 413 }
+    );
+  }
 
   const base = getBackendBase();
   let upstream;
   try {
     upstream = await fetch(`${base}/extract`, {
       method: "POST",
-      headers: backendHeaders(),
-      body: forward,
+      headers: backendHeaders({ "Content-Type": contentType }),
+      body,
     });
   } catch (err) {
     console.error(`extract upstream fetch failed (base=${base})`, err);
