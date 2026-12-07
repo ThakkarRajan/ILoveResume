@@ -33,15 +33,38 @@ export async function POST(request) {
     return Response.json({ error: check.error }, { status: 400 });
   }
 
-  const upstream = await fetch(`${getBackendBase()}/extract-from-url`, {
-    method: "POST",
-    headers: backendHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ url: check.url }),
-  });
+  const base = getBackendBase();
+  let upstream;
+  try {
+    upstream = await fetch(`${base}/extract-from-url`, {
+      method: "POST",
+      headers: backendHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ url: check.url }),
+    });
+  } catch (err) {
+    console.error(`extract-from-url upstream fetch failed (base=${base})`, err);
+    return Response.json(
+      {
+        error:
+          "Could not reach the resume backend. Upload the PDF file directly or fix BACKEND_API_BASE.",
+      },
+      { status: 503 }
+    );
+  }
 
   const text = await upstream.text();
+  if (upstream.status === 401) {
+    console.error(`extract-from-url upstream 401 (base=${base})`);
+    return Response.json(
+      {
+        error:
+          "Resume service auth failed. Set BACKEND_API_SECRET to match Firebase functions:secrets:set BACKEND_API_SECRET.",
+        code: "backend_auth",
+      },
+      { status: 503 }
+    );
+  }
   if (upstream.status === 404) {
-    const base = getBackendBase();
     console.error(`extract-from-url upstream 404 (base=${base})`);
     return Response.json(
       {
@@ -50,22 +73,6 @@ export async function POST(request) {
         code: "upstream_route_missing",
       },
       { status: 503 }
-    );
-  }
-  if (upstream.status === 401 && process.env.NODE_ENV === "development") {
-    let hint = "Upstream backend returned 401. Check BACKEND_API_SECRET matches AIResumePro-backend .env";
-    try {
-      const parsed = JSON.parse(text);
-      if (parsed.detail === "Unauthorized") {
-        hint =
-          "Backend secret mismatch. Set the same BACKEND_API_SECRET in ILoveResume/.env.local and AIResumePro-backend/.env, then restart Next + emulator.";
-      }
-    } catch {
-      // keep generic hint
-    }
-    return Response.json(
-      { error: hint, upstream: text },
-      { status: 401 }
     );
   }
   return new Response(text, {

@@ -42,13 +42,37 @@ export async function POST(request) {
     return Response.json({ error: "Payload too large" }, { status: 413 });
   }
 
-  const upstream = await fetch(`${getBackendBase()}/process-text`, {
-    method: "POST",
-    headers: backendHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ resume_text, job_description }),
-  });
+  const base = getBackendBase();
+  let upstream;
+  try {
+    upstream = await fetch(`${base}/process-text`, {
+      method: "POST",
+      headers: backendHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ resume_text, job_description }),
+    });
+  } catch (err) {
+    console.error(`process-text upstream fetch failed (base=${base})`, err);
+    return Response.json(
+      {
+        error:
+          "Could not reach the resume backend. Check BACKEND_API_BASE or deploy functions:backend.",
+      },
+      { status: 503 }
+    );
+  }
 
   const text = await upstream.text();
+  if (upstream.status === 401) {
+    console.error(`process-text upstream 401 (base=${base})`);
+    return Response.json(
+      {
+        error:
+          "Resume service auth failed. Set BACKEND_API_SECRET to match Firebase functions:secrets:set BACKEND_API_SECRET.",
+        code: "backend_auth",
+      },
+      { status: 503 }
+    );
+  }
   return new Response(text, {
     status: upstream.status,
     headers: {

@@ -3,12 +3,6 @@ const LOCAL_BACKEND =
 const PROD_BACKEND =
   "https://us-central1-resumecreation-fbc67.cloudfunctions.net/backend";
 
-/** Retired hosts that lack /extract-from-url and other Gen2 routes. */
-const STALE_BACKEND_HOSTS = new Set([
-  "jobdraftai-backend-production.up.railway.app",
-  "airesumepro-backend.onrender.com",
-]);
-
 function normalizeSecret(value) {
   let t = String(value ?? "").trim();
   if (
@@ -24,12 +18,15 @@ function normalizeBaseUrl(value) {
   return String(value ?? "").trim().replace(/\/$/, "");
 }
 
-function isStaleBackendBase(base) {
-  try {
-    return STALE_BACKEND_HOSTS.has(new URL(base).hostname.toLowerCase());
-  } catch {
-    return false;
-  }
+/** Vercel sets VERCEL=1 even when NODE_ENV was overridden in the dashboard. */
+function isDeployedRuntime() {
+  return (
+    process.env.VERCEL === "1" || process.env.NODE_ENV === "production"
+  );
+}
+
+function isLocalDevMachine() {
+  return process.env.NODE_ENV === "development" && !isDeployedRuntime();
 }
 
 function isLocalBackendBase(base) {
@@ -41,38 +38,56 @@ function isLocalBackendBase(base) {
   }
 }
 
-/** App Hosting placeholder — not the Gen2 API. */
-function isPlaceholderAppHostingBase(base) {
+function isGen2BackendBase(base) {
   try {
-    const host = new URL(base).hostname.toLowerCase();
-    return host.endsWith(".hosted.app") && host.includes("iloveresumes");
+    const u = new URL(base);
+    const path = u.pathname.replace(/\/$/, "").toLowerCase();
+    return (
+      u.hostname.toLowerCase().endsWith(".cloudfunctions.net") &&
+      (path === "/backend" || path.endsWith("/backend"))
+    );
   } catch {
     return false;
   }
 }
 
+function useLocalEmulator() {
+  return String(process.env.BACKEND_USE_EMULATOR ?? "")
+    .trim()
+    .toLowerCase() === "true";
+}
+
 function pickBackendBase(candidate) {
   const base = normalizeBaseUrl(candidate);
   if (!base) return "";
-  if (process.env.NODE_ENV === "production") {
-    if (
-      isStaleBackendBase(base) ||
-      isLocalBackendBase(base) ||
-      isPlaceholderAppHostingBase(base)
-    ) {
-      console.warn(
-        `Ignoring BACKEND_API_BASE (${base}) in production; using Cloud Functions (${PROD_BACKEND})`
-      );
-      return PROD_BACKEND;
+
+  if (isDeployedRuntime()) {
+    if (isGen2BackendBase(base)) {
+      return base;
     }
+    console.warn(
+      `Ignoring BACKEND_API_BASE (${base}) on deployed runtime; using Cloud Functions (${PROD_BACKEND})`
+    );
+    return PROD_BACKEND;
   }
+
+  if (
+    isLocalDevMachine() &&
+    isLocalBackendBase(base) &&
+    !useLocalEmulator()
+  ) {
+    console.warn(
+      `Ignoring local BACKEND_API_BASE (${base}); set BACKEND_USE_EMULATOR=true and run Firebase emulators, or unset BACKEND_API_BASE to use Cloud Functions (${PROD_BACKEND})`
+    );
+    return PROD_BACKEND;
+  }
+
   return base;
 }
 
 /**
  * Server-only backend URL + shared secret headers.
  * Prefer BACKEND_API_BASE / BACKEND_API_SECRET (never NEXT_PUBLIC_*).
- * Development default → local Cloud Functions emulator; production → Cloud Functions.
  */
 export function getBackendBase() {
   const explicit = pickBackendBase(
@@ -82,13 +97,12 @@ export function getBackendBase() {
     return explicit;
   }
 
-  if (process.env.NODE_ENV === "development") {
+  if (isLocalDevMachine()) {
     const legacy = pickBackendBase(process.env.NEXT_PUBLIC_API_BASE || "");
     if (legacy) return legacy;
-    return LOCAL_BACKEND;
+    return useLocalEmulator() ? LOCAL_BACKEND : PROD_BACKEND;
   }
 
-  // Production: only explicit server env (never NEXT_PUBLIC_* — often stale Railway URLs on Vercel)
   return PROD_BACKEND;
 }
 
@@ -103,13 +117,13 @@ export function backendHeaders(extra = {}) {
   const headers = { ...extra };
   if (secret) {
     headers["X-Backend-Secret"] = secret;
-  } else if (process.env.NODE_ENV === "development") {
+  } else if (isLocalDevMachine()) {
     console.warn(
       "BACKEND_API_SECRET missing in .env.local — Cloud Functions will return 401"
     );
   } else {
     console.error(
-      "BACKEND_API_SECRET missing in production — Cloud Functions will return 401"
+      "BACKEND_API_SECRET missing on deployed runtime — Cloud Functions will return 401"
     );
   }
   return headers;
