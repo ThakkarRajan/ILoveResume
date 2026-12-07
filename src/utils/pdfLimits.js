@@ -1,4 +1,4 @@
-/** Max PDF upload size (bytes) — keep UI copy + API in sync. */
-export const PDF_MAX_BYTES = 5 * 1024 * 1024;
-export const PDF_MAX_MB = 5;
+/** Max PDF upload size (bytes) — match Cloud Functions MAX_PDF_BYTES default (3MB). */
+export const PDF_MAX_BYTES = 3 * 1024 * 1024;
+export const PDF_MAX_MB = 3;
 export const PDF_MAX_LABEL = `${PDF_MAX_MB}MB`;
