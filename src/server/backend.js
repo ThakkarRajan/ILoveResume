@@ -1,10 +1,12 @@
-const LOCAL_BACKEND = "http://127.0.0.1:8000";
-const PROD_BACKEND = "https://airesumepro-backend.onrender.com";
+const LOCAL_BACKEND =
+  "http://127.0.0.1:5001/resumecreation-fbc67/us-central1/backend";
+const PROD_BACKEND =
+  "https://us-central1-resumecreation-fbc67.cloudfunctions.net/backend";
 
 /**
  * Server-only backend URL + shared secret headers.
  * Prefer BACKEND_API_BASE / BACKEND_API_SECRET (never NEXT_PUBLIC_*).
- * Development default → local FastAPI; production → Render.
+ * Development default → local Cloud Functions emulator; production → Cloud Functions.
  */
 export function getBackendBase() {
   const explicit =
@@ -29,7 +31,7 @@ export function getBackendBase() {
 }
 
 /**
- * Headers for Next → Railway. Secret stays server-side only.
+ * Headers for Next → Cloud Functions. Secret stays server-side only.
  * @param {Record<string, string>} [extra]
  */
 export function backendHeaders(extra = {}) {
