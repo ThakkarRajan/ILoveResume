@@ -99,7 +99,7 @@ export default function Navbar() {
     <>
       <header className={shellClass}>
         <div className="site-header-inner app-container">
-          <SiteBrand href="/dashboard" label="I Love Resumes dashboard" priority />
+          <SiteBrand href="/dashboard" label="I Love Resumes dashboard" />
 
           <nav className="site-nav-desktop" aria-label="Main">
             <ul className="site-nav-list">

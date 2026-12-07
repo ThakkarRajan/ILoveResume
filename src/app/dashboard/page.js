@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -66,7 +67,15 @@ import SiteLegalLinks from "../../components/legal/SiteLegalLinks";
 import AppPageLayout from "../../components/ui/AppPageLayout";
 import AppPageHeader from "../../components/ui/AppPageHeader";
 import EmptyState from "../../components/ui/EmptyState";
-import TailorProgressScreen, { DraftReadyScreen } from "../../components/progress/TailorProgressScreen";
+const TailorProgressScreen = dynamic(
+  () => import("../../components/progress/TailorProgressScreen"),
+  { ssr: false }
+);
+const DraftReadyScreen = dynamic(
+  () =>
+    import("../../components/progress/TailorProgressScreen").then((mod) => mod.DraftReadyScreen),
+  { ssr: false }
+);
 
 const JOB_DESCRIPTION_MIN_CHARS = 500;
 const JOB_DESCRIPTION_MAX_CHARS = 7_000;

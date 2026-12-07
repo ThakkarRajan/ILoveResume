@@ -31,5 +31,11 @@
     "react-hot-toast": "^2.5.2",
     "tailwindcss": "^4.1.11",
     "typescript": "5.8.3"
+  },
+  "allowScripts": {
+    "@firebase/util@1.12.1": true,
+    "@tailwindcss/oxide@4.1.11": true,
+    "protobufjs@7.5.5": true,
+    "sharp@0.34.5": true
   }
 }

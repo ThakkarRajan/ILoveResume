@@ -84,7 +84,7 @@ export default function PublicNav({ fixed = false, extraLinks = [] }) {
   return (
     <header className={shellClass}>
       <div className="site-header-inner app-container">
-        <SiteBrand href="/" label="I Love Resumes home" priority />
+        <SiteBrand href="/" label="I Love Resumes home" />
 
         <nav className="site-nav-desktop" aria-label="Main">
           <ul className="site-nav-list">
