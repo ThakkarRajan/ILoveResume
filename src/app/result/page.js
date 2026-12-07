@@ -45,6 +45,8 @@ import "../../utils/firebase.js";
 import { unescapeHtml } from "../../utils/safeHtml";
 import SiteLegalLinks from "../../components/legal/SiteLegalLinks";
 import ExportAccessGate, { canExportResume } from "../../components/legal/ExportAccessGate";
+import ExportReviewModal from "../../components/feedback/ExportReviewModal";
+import { hasSubmittedExportReview } from "../../utils/exportReview";
 import ExperienceSectionEditor from "../../components/editor/ExperienceSectionEditor";
 import SkillsSectionEditor from "../../components/editor/SkillsSectionEditor";
 import EducationSectionEditor from "../../components/editor/EducationSectionEditor";
@@ -85,6 +87,8 @@ export default function ResultPage() {
   const [autoSaveStatus, setAutoSaveStatus] = useState("saved"); // "saving", "saved", "error"
   const [showDownloadSkeleton, setShowDownloadSkeleton] = useState(false);
   const [showExportGate, setShowExportGate] = useState(false);
+  const [showExportReview, setShowExportReview] = useState(false);
+  const [exportReviewCheckPending, setExportReviewCheckPending] = useState(false);
   const reduceMotion = useReducedMotion();
 
   useEffect(() => {
@@ -341,7 +345,11 @@ export default function ResultPage() {
         updated[section][index][key] = value;
       } else if (section === "tailored_skills") {
         updated[section] = { ...(updated[section] || {}) };
-        updated[section][key] = value.split(",").map((s) => s.trim());
+        updated[section][key] = Array.isArray(value)
+          ? value
+          : String(value ?? "")
+              .split(",")
+              .map((s) => s.trim());
       } else if (section === "tailored_certificates") {
         // Handle certificates as array directly from HighlightsEditor
         updated[section] = value;
@@ -451,6 +459,41 @@ export default function ResultPage() {
     }
   };
 
+  const proceedToExport = async () => {
+    setIsDownloading(true);
+    setShowDownloadSkeleton(true);
+    try {
+      const loadingToast = showDownloadLoading();
+
+      localStorage.setItem("tailoredResume", JSON.stringify(resumeData));
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      dismissToast(loadingToast);
+      showDownloadSuccess();
+      router.push("/word-download");
+    } catch (error) {
+      showDownloadError();
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
+  const beginExportAfterReviewGate = async () => {
+    if (!user?.uid) return;
+    setExportReviewCheckPending(true);
+    try {
+      const submitted = await hasSubmittedExportReview(user.uid);
+      if (submitted) {
+        await proceedToExport();
+        return;
+      }
+      setShowExportReview(true);
+    } catch (err) {
+      showError(err?.message || "Could not check review status");
+    } finally {
+      setExportReviewCheckPending(false);
+    }
+  };
+
   const handleDownload = async () => {
     const valid = validateResume();
     if (!valid) return;
@@ -460,25 +503,12 @@ export default function ResultPage() {
       return;
     }
 
-    setIsDownloading(true);
-    setShowDownloadSkeleton(true);
-    try {
-      // Show loading toast
-      const loadingToast = showDownloadLoading();
+    await beginExportAfterReviewGate();
+  };
 
-      localStorage.setItem("tailoredResume", JSON.stringify(resumeData));
-      await new Promise(resolve => setTimeout(resolve, 150));
-      // Dismiss loading toast
-      dismissToast(loadingToast);
-      // Show success toast
-      showDownloadSuccess();
-      // Navigate to download page
-      router.push("/word-download");
-    } catch (error) {
-      showDownloadError();
-    } finally {
-      setIsDownloading(false);
-    }
+  const handleExportReviewSubmitted = async () => {
+    setShowExportReview(false);
+    await proceedToExport();
   };
 
   const getContactIcon = (key) => {
@@ -535,11 +565,11 @@ export default function ResultPage() {
                     <button
                       type="button"
                       onClick={handleDownload}
-                      disabled={isDownloading || isSaving}
+                      disabled={isDownloading || isSaving || exportReviewCheckPending}
                       className="btn btn-primary flex-1 px-3 sm:flex-none"
                     >
                       <Download className="h-4 w-4" />
-                      {isDownloading ? "Preparing…" : "Export"}
+                      {isDownloading || exportReviewCheckPending ? "Preparing…" : "Export"}
                     </button>
                   </div>
                 </div>
@@ -955,8 +985,7 @@ export default function ResultPage() {
                 compact
                 onReady={() => {
                   setShowExportGate(false);
-                  localStorage.setItem("tailoredResume", JSON.stringify(resumeData));
-                  router.push("/word-download");
+                  beginExportAfterReviewGate();
                 }}
               />
               <button
@@ -969,6 +998,17 @@ export default function ResultPage() {
             </motion.div>
           </motion.div>
         )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showExportReview ? (
+          <ExportReviewModal
+            open={showExportReview}
+            user={user}
+            onClose={() => setShowExportReview(false)}
+            onSubmitted={handleExportReviewSubmitted}
+          />
+        ) : null}
       </AnimatePresence>
     </div>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { showError } from "../../utils/toast";
 import { unescapeHtml } from "../../utils/safeHtml";
@@ -10,6 +11,49 @@ import { skillCategoryIcon } from "../graphics/skillIcons";
 
 function formatCategoryLabel(key) {
   return key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function skillsToInputText(items) {
+  const arr = Array.isArray(items) ? items : [];
+  return unescapeHtml(arr.join(", "));
+}
+
+function parseSkillsInput(raw) {
+  return String(raw ?? "")
+    .split(",")
+    .map((s) => s.trim());
+}
+
+function CategorySkillsInput({ category, items, onChangeSkills }) {
+  const [text, setText] = useState(() => skillsToInputText(items));
+  const focusedRef = useRef(false);
+
+  useEffect(() => {
+    if (focusedRef.current) return;
+    setText(skillsToInputText(items));
+  }, [category, items]);
+
+  return (
+    <input
+      value={text}
+      onFocus={() => {
+        focusedRef.current = true;
+      }}
+      onBlur={(e) => {
+        focusedRef.current = false;
+        const parsed = parseSkillsInput(e.target.value).filter((s) => s.length > 0);
+        onChangeSkills(category, parsed);
+        setText(skillsToInputText(parsed));
+      }}
+      onChange={(e) => {
+        const next = e.target.value;
+        setText(next);
+        onChangeSkills(category, parseSkillsInput(next));
+      }}
+      className="input-field"
+      placeholder={`e.g. ${formatCategoryLabel(category)} skills…`}
+    />
+  );
 }
 
 export default function SkillsSectionEditor({
@@ -88,11 +132,10 @@ export default function SkillsSectionEditor({
                 </div>
 
                 <label className="editor-field-label">Skills (comma-separated)</label>
-                <input
-                  value={unescapeHtml(items.join(", "))}
-                  onChange={(e) => onChangeSkills(category, e.target.value)}
-                  className="input-field"
-                  placeholder={`e.g. ${formatCategoryLabel(category)} skills…`}
+                <CategorySkillsInput
+                  category={category}
+                  items={items}
+                  onChangeSkills={onChangeSkills}
                 />
               </ScrollReveal>
             );
