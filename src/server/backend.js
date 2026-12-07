@@ -32,14 +32,39 @@ function isStaleBackendBase(base) {
   }
 }
 
+function isLocalBackendBase(base) {
+  try {
+    const host = new URL(base).hostname.toLowerCase();
+    return host === "localhost" || host === "127.0.0.1" || host === "::1";
+  } catch {
+    return false;
+  }
+}
+
+/** App Hosting placeholder — not the Gen2 API. */
+function isPlaceholderAppHostingBase(base) {
+  try {
+    const host = new URL(base).hostname.toLowerCase();
+    return host.endsWith(".hosted.app") && host.includes("iloveresumes");
+  } catch {
+    return false;
+  }
+}
+
 function pickBackendBase(candidate) {
   const base = normalizeBaseUrl(candidate);
   if (!base) return "";
-  if (process.env.NODE_ENV === "production" && isStaleBackendBase(base)) {
-    console.warn(
-      `Ignoring stale BACKEND_API_BASE (${base}); using Cloud Functions (${PROD_BACKEND})`
-    );
-    return PROD_BACKEND;
+  if (process.env.NODE_ENV === "production") {
+    if (
+      isStaleBackendBase(base) ||
+      isLocalBackendBase(base) ||
+      isPlaceholderAppHostingBase(base)
+    ) {
+      console.warn(
+        `Ignoring BACKEND_API_BASE (${base}) in production; using Cloud Functions (${PROD_BACKEND})`
+      );
+      return PROD_BACKEND;
+    }
   }
   return base;
 }
@@ -81,6 +106,10 @@ export function backendHeaders(extra = {}) {
   } else if (process.env.NODE_ENV === "development") {
     console.warn(
       "BACKEND_API_SECRET missing in .env.local — Cloud Functions will return 401"
+    );
+  } else {
+    console.error(
+      "BACKEND_API_SECRET missing in production — Cloud Functions will return 401"
     );
   }
   return headers;

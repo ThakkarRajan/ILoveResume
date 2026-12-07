@@ -46,16 +46,49 @@ export async function POST(request) {
     );
   }
 
+  const bytes = await file.arrayBuffer();
   const forward = new FormData();
-  forward.append("file", file, file.name || "resume.pdf");
+  forward.append(
+    "file",
+    new Blob([bytes], { type: type || "application/pdf" }),
+    file.name || "resume.pdf"
+  );
 
-  const upstream = await fetch(`${getBackendBase()}/extract`, {
-    method: "POST",
-    headers: backendHeaders(),
-    body: forward,
-  });
+  const base = getBackendBase();
+  let upstream;
+  try {
+    upstream = await fetch(`${base}/extract`, {
+      method: "POST",
+      headers: backendHeaders(),
+      body: forward,
+    });
+  } catch (err) {
+    console.error(`extract upstream fetch failed (base=${base})`, err);
+    return Response.json(
+      {
+        error:
+          "Could not reach the resume backend. Check BACKEND_API_BASE (unset in prod = Cloud Functions) and that functions:backend is deployed.",
+      },
+      { status: 503 }
+    );
+  }
 
   const text = await upstream.text();
+  if (upstream.status === 401) {
+    console.error(`extract upstream 401 (base=${base}) — check BACKEND_API_SECRET on host + Firebase`);
+    return Response.json({ error: "Could not process PDF on server." }, { status: 502 });
+  }
+  if (upstream.status >= 500) {
+    console.error(`extract upstream ${upstream.status} (base=${base}):`, text.slice(0, 500));
+    let error = "Could not extract text from PDF.";
+    try {
+      const parsed = JSON.parse(text);
+      if (typeof parsed.detail === "string") error = parsed.detail;
+    } catch {
+      // keep generic copy
+    }
+    return Response.json({ error }, { status: 502 });
+  }
   return new Response(text, {
     status: upstream.status,
     headers: {
