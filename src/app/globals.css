@@ -32,6 +32,9 @@
   --input-line-height: 1.4;
   --input-line-count: 2;
   --input-padding-y: 0.375rem;
+  --input-single-min-height: calc(
+    var(--input-padding-y) * 2 + 0.875rem * var(--input-line-height)
+  );
   --input-min-height: calc(
     var(--input-padding-y) * 2 + 0.875rem * var(--input-line-height) * var(--input-line-count)
   );
@@ -961,7 +964,7 @@ body {
   background: transparent;
   padding-block: var(--input-padding-y);
   padding-inline: 0;
-  min-height: var(--input-min-height);
+  min-height: var(--input-single-min-height);
   box-shadow: none;
 }
 
@@ -1599,19 +1602,36 @@ body {
 /* ── Forms ───────────────────────────────────────────────────── */
 .input-field {
   width: 100%;
+  min-width: 0;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: var(--surface);
   padding: var(--input-padding-y) 0.625rem;
   font-size: 0.875rem;
   line-height: var(--input-line-height);
-  min-height: var(--input-min-height);
   color: var(--foreground);
+  text-wrap: auto;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
+input.input-field {
+  min-height: var(--input-single-min-height);
+}
+
 textarea.input-field {
+  min-height: var(--input-min-height);
   resize: vertical;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+textarea.input-field.input-field-auto {
+  field-sizing: content;
+  resize: none;
+  min-height: var(--input-min-height);
+  max-height: 14rem;
+  overflow-y: auto;
 }
 
 .input-field-lg {

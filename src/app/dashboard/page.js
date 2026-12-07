@@ -1043,10 +1043,10 @@ export default function Dashboard() {
                   ) : null}
                 </div>
               </div>
-              <div className="panel-body flex flex-1 flex-col">
+              <div className="panel-body flex min-h-0 flex-1 flex-col">
         <textarea
                 ref={jobInputRef}
-                className="input-field input-field-lg min-h-40 flex-1 resize-none sm:min-h-48"
+                className="input-field input-field-lg min-h-40 flex-1 basis-0 resize-none sm:min-h-48"
                 placeholder="Paste the job description here—including must-have skills, tools, and responsibilities."
           value={unescapeHtml(jobText)}
           onChange={(e) => {
@@ -1103,7 +1103,7 @@ export default function Dashboard() {
                   ) : null}
                 </div>
               </div>
-              <div className="panel-body flex flex-1 flex-col">
+              <div className="panel-body flex min-h-0 flex-1 flex-col">
               {/* Upload Mode Toggle */}
               <div className="mb-6">
                 <div className="flex flex-col gap-1 rounded-lg bg-zinc-100 p-1 sm:flex-row">
