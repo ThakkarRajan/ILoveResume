@@ -58,15 +58,12 @@ export function getBackendBase() {
   }
 
   if (process.env.NODE_ENV === "development") {
+    const legacy = pickBackendBase(process.env.NEXT_PUBLIC_API_BASE || "");
+    if (legacy) return legacy;
     return LOCAL_BACKEND;
   }
 
-  // Legacy fallback (prefer server-only BACKEND_API_BASE in prod)
-  const legacy = pickBackendBase(process.env.NEXT_PUBLIC_API_BASE || "");
-  if (legacy) {
-    return legacy;
-  }
-
+  // Production: only explicit server env (never NEXT_PUBLIC_* — often stale Railway URLs on Vercel)
   return PROD_BACKEND;
 }
 

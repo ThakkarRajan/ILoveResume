@@ -41,10 +41,12 @@ export async function POST(request) {
 
   const text = await upstream.text();
   if (upstream.status === 404) {
+    const base = getBackendBase();
+    console.error(`extract-from-url upstream 404 (base=${base})`);
     return Response.json(
       {
         error:
-          "URL extraction isn't available on the configured backend. Upload the PDF directly, or set BACKEND_API_BASE to the Cloud Functions backend URL in production.",
+          "Saved-resume PDF read is unavailable right now. Upload the PDF file directly instead.",
         code: "upstream_route_missing",
       },
       { status: 503 }
