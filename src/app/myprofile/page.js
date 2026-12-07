@@ -47,8 +47,8 @@ export default function MyProfilePage() {
         fetched.push({ id: doc.id, ...doc.data() });
       });
       setSubmissions(fetched);
-    } catch (err) {
-      // console.error("Error fetching submissions:", err);
+    } catch {
+      // ignore fetch errors — UI stays empty
     } finally {
       setLoading(false);
     }

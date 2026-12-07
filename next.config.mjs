@@ -1,4 +1,7 @@
 const nextConfig = {
+  compiler: {
+    removeConsole: true,
+  },
   experimental: {
     optimizePackageImports: ["lucide-react"],
   },

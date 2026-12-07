@@ -89,12 +89,7 @@ export default function Contact() {
       } else {
         throw new Error("Failed to send message");
       }
-    } catch (error) {
-      const detail =
-        typeof error?.text === "string"
-          ? error.text
-          : error?.message || (typeof error === "string" ? error : JSON.stringify(error));
-      console.error("[contact] EmailJS send failed:", detail, error);
+    } catch {
       setSubmitStatus("error");
       showError("Didn't send — try again");
     } finally {

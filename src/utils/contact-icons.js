@@ -124,10 +124,8 @@ export async function loadContactIconPngs() {
   for (const key of Object.keys(drawers)) {
     try {
       result[key] = await drawToPng(drawers[key]);
-    } catch (e) {
-      if (process.env.NODE_ENV === "development") {
-        console.warn(`Icon ${key} failed:`, e);
-      }
+    } catch {
+      // skip broken icon — others still load
     }
   }
   return result;
