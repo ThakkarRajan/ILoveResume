@@ -68,6 +68,7 @@ Most people send the same resume to every job. Recruiters and applicant tracking
 | [Resume builder](https://iloveresumes.ca/resume-builder) | Hub for guides and templates |
 | [How to tailor a resume](https://iloveresumes.ca/how-to-tailor-a-resume-to-a-job-description) | Step-by-step workflow |
 | [ATS-friendly resume](https://iloveresumes.ca/ats-friendly-resume) | Headings, keywords, honest optimization |
+| [About](https://iloveresumes.ca/about) | Pricing, limits, and who operates the product |
 | [FAQ](https://iloveresumes.ca/faq) | Common product questions |
 | [Blog](https://iloveresumes.ca/blog) | Guides on ATS, formats, and job search |
 | [Contact](https://iloveresumes.ca/contact) | Questions and feedback |
@@ -96,7 +97,30 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
-Copy environment variables from your team’s secrets store (Firebase, AI backend, analytics). Never commit `.env` files.
+Copy environment variables from your team’s secrets store. Never commit `.env` files.
+
+| Variable | Purpose |
+|----------|---------|
+| `NEXT_PUBLIC_SITE_URL` | Canonical origin for metadata, sitemap, and JSON-LD (production: `https://iloveresumes.ca`) |
+| `NEXT_PUBLIC_GA_ID` | Google Analytics 4 measurement ID (optional; GTM is always loaded from layout) |
+| `NEXT_PUBLIC_CLARITY_PROJECT_ID` | Microsoft Clarity project ID (optional) |
+| `NEXT_PUBLIC_LINKEDIN_URL` | Organization `sameAs` in JSON-LD (optional) |
+| `NEXT_PUBLIC_TWITTER_URL` or `NEXT_PUBLIC_X_URL` | Organization social `sameAs` (optional) |
+| `NEXT_PUBLIC_FACEBOOK_URL`, `NEXT_PUBLIC_INSTAGRAM_URL`, `NEXT_PUBLIC_YOUTUBE_URL` | Additional `sameAs` links (optional) |
+| Firebase / AI / EmailJS keys | Auth, storage, tailoring backend, contact form — see existing `.env.local` template from your team |
+
+**SEO / ops (not env):** verify [Google Search Console](https://search.google.com/search-console) and [Bing Webmaster Tools](https://www.bing.com/webmasters), submit `https://iloveresumes.ca/sitemap.xml`.
+
+**GTM dataLayer events** (container `GTM-TCR8JMD4` — create GA4 event tags in the GTM UI):
+
+| `event` | When | Useful params |
+|---------|------|----------------|
+| `sign_up` | First Google sign-in | `method`: `Google` |
+| `login` | Returning Google sign-in | `method`: `Google` |
+| `resume_tailor_complete` | Tailoring succeeds → editor | — |
+| `resume_export` | Word/PDF `saveAs` succeeds | `export_format`: `word` \| `pdf` |
+
+Mark `sign_up` and `resume_export` as GA4 conversions in GTM or GA4 admin.
 
 ```bash
 npm run build   # production build

@@ -66,7 +66,7 @@ export default function RootSchema() {
         offers: {
           "@type": "Offer",
           price: "0",
-          priceCurrency: "USD",
+          priceCurrency: "CAD",
           description: "100% free — core tailoring and Word/PDF export",
         },
         browserRequirements: "Requires JavaScript. Modern browser.",

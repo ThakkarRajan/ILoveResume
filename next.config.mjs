@@ -44,6 +44,31 @@ const nextConfig = {
         permanent: true,
       },
       {
+        source: "/free-ai-resume-builder",
+        destination: "/ai-resume-builder",
+        permanent: true,
+      },
+      {
+        source: "/ai-resume-tailoring",
+        destination: "/how-to-tailor-a-resume-to-a-job-description",
+        permanent: true,
+      },
+      {
+        source: "/tailor-resume-to-job-description",
+        destination: "/how-to-tailor-a-resume-to-a-job-description",
+        permanent: true,
+      },
+      {
+        source: "/ats-resume-checker",
+        destination: "/ats-friendly-resume",
+        permanent: true,
+      },
+      {
+        source: "/resume-keyword-optimization",
+        destination: "/blog/resume-keywords-that-get-interviews",
+        permanent: true,
+      },
+      {
         source: "/:path*",
         has: [{ type: "host", value: "www.iloveresumes.ca" }],
         destination: "https://iloveresumes.ca/:path*",

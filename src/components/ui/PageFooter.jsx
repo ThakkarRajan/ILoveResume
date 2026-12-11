@@ -3,6 +3,7 @@ import Image from "next/image";
 import SocialLinks from "../SocialLinks";
 
 const exploreLinks = [
+  { href: "/about", label: "About" },
   { href: "/faq", label: "FAQ" },
   { href: "/blog", label: "Blog" },
   { href: "/resume-builder", label: "Guides" },

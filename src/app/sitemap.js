@@ -15,6 +15,7 @@ const MARKETING_PATHS = [
 
 const STATIC_PATHS = [
   "/",
+  "/about",
   "/contact",
   "/faq",
   "/blog",

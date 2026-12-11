@@ -44,6 +44,8 @@ export default function ExportAccessGate({
       const provider = new GoogleAuthProvider();
       const result = await signInWithPopup(auth, provider);
       wakeBackend();
+      const { trackAuthSuccess } = await import("../../utils/analytics");
+      trackAuthSuccess(result);
       onUserChange?.(result.user);
     } catch {
       /* popup closed or auth error */

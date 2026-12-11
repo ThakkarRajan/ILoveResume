@@ -9,6 +9,7 @@ import { showError } from "../../utils/toast";
 const baseLinks = [
   { href: "/resume-builder", label: "Guides" },
   { href: "/blog", label: "Blog" },
+  { href: "/about", label: "About" },
   { href: "/faq", label: "FAQ" },
   { href: "/contact", label: "Contact" },
 ];
@@ -64,8 +65,10 @@ export default function PublicNav({ fixed = false, extraLinks = [] }) {
       const { wakeBackend } = await import("../../utils/api");
       const auth = getAuth();
       const provider = new GoogleAuthProvider();
-      await signInWithPopup(auth, provider);
+      const result = await signInWithPopup(auth, provider);
       wakeBackend();
+      const { trackAuthSuccess } = await import("../../utils/analytics");
+      trackAuthSuccess(result);
     } catch {
       showError("Sign in with Google to continue");
     } finally {
