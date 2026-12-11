@@ -69,6 +69,26 @@ const nextConfig = {
         permanent: true,
       },
       {
+        source: "/blog/sitemap.xml",
+        destination: "/sitemap.xml",
+        permanent: true,
+      },
+      {
+        source: "/blog/robots.txt",
+        destination: "/robots.txt",
+        permanent: true,
+      },
+      {
+        source: "/blog/llms.txt",
+        destination: "/llms.txt",
+        permanent: true,
+      },
+      {
+        source: "/blog/llms-full.txt",
+        destination: "/llms-full.txt",
+        permanent: true,
+      },
+      {
         source: "/:path*",
         has: [{ type: "host", value: "www.iloveresumes.ca" }],
         destination: "https://iloveresumes.ca/:path*",
@@ -83,7 +103,8 @@ const nextConfig = {
         headers: [
           {
             key: "Content-Security-Policy",
-            value: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://www.googletagmanager.com https://www.google-analytics.com https://www.clarity.ms https://scripts.clarity.ms; style-src 'self' 'unsafe-inline'; frame-src 'self' blob: https://www.googletagmanager.com https://*.firebaseapp.com https://*.firebaseio.com https://accounts.google.com https://apis.google.com; connect-src 'self' https://api.emailjs.com https://identitytoolkit.googleapis.com https://*.firebaseio.com https://firestore.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://firebasestorage.googleapis.com https://www.google-analytics.com https://analytics.google.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://c.bing.com https://vitals.vercel-insights.com; img-src 'self' https://lh3.googleusercontent.com https://images.pexels.com https://www.googletagmanager.com https://www.google-analytics.com https://*.clarity.ms;",
+            value:
+              "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://www.googletagmanager.com https://www.google-analytics.com https://www.clarity.ms https://scripts.clarity.ms; style-src 'self' 'unsafe-inline'; frame-src 'self' blob: https://www.googletagmanager.com https://*.firebaseapp.com https://*.firebaseio.com https://accounts.google.com https://apis.google.com; connect-src 'self' https://api.emailjs.com https://identitytoolkit.googleapis.com https://*.firebaseio.com https://firestore.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://firebasestorage.googleapis.com https://www.google-analytics.com https://analytics.google.com https://*.google-analytics.com https://*.analytics.google.com https://stats.g.doubleclick.net https://*.doubleclick.net https://www.google.com https://*.clarity.ms https://c.bing.com https://vitals.vercel-insights.com; img-src 'self' data: https://lh3.googleusercontent.com https://images.pexels.com https://www.googletagmanager.com https://www.google-analytics.com https://*.clarity.ms https://c.bing.com https://c.clarity.ms;",
           },
           {
             key: 'X-Frame-Options',
