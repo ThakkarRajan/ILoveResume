@@ -201,17 +201,17 @@ body {
 }
 
 .btn-primary {
-  background: var(--accent);
+  background: var(--accent-hover);
   color: #fff;
   border: 1px solid transparent;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--accent-hover);
+  background: #115e59;
 }
 
 .btn-primary:active:not(:disabled) {
-  background: #115e59;
+  background: #0f4f4a;
 }
 
 .btn-secondary {
