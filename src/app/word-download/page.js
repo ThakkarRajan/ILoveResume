@@ -325,6 +325,8 @@ export default function WordDownloadPage() {
       const firstName = resumeData.name?.split(' ')[0] || 'resume';
       const fileName = `${firstName}_resume.docx`;
       saveAs(blob, fileName);
+      const { trackResumeExport } = await import("../../utils/analytics");
+      trackResumeExport("word");
     } catch (error) {
       setError("Failed to generate Word document. Please try again.");
     } finally {
@@ -348,6 +350,8 @@ export default function WordDownloadPage() {
       });
       const firstName = resumeData.name?.split(" ")[0] || "resume";
       saveAs(blob, `${firstName}_resume.pdf`);
+      const { trackResumeExport } = await import("../../utils/analytics");
+      trackResumeExport("pdf");
     } catch (error) {
       setError("Failed to generate PDF document. Please try again.");
     } finally {

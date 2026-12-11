@@ -10,6 +10,8 @@ export const metadata = {
 };
 
 const helpfulLinks = [
+  { href: "/", label: "Home" },
+  { href: "/about", label: "About" },
   { href: "/resume-builder", label: "Resume guides" },
   { href: "/dashboard", label: "Tailor a resume" },
   { href: "/faq", label: "FAQ" },

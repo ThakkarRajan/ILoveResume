@@ -1,3 +1,5 @@
+import JsonLd from "../../components/seo/JsonLd";
+import { buildFaqPageSchema } from "../../data/faq-page";
 import { pageMeta } from "../../config/site";
 
 export const metadata = pageMeta({
@@ -8,5 +10,10 @@ export const metadata = pageMeta({
 });
 
 export default function FaqLayout({ children }) {
-  return children;
+  return (
+    <>
+      <JsonLd data={buildFaqPageSchema()} />
+      {children}
+    </>
+  );
 }

@@ -64,6 +64,11 @@ export const rootMetadata = {
     images: [`${SITE_URL}/og-image.png`],
   },
   robots: { index: true, follow: true },
+  alternates: {
+    types: {
+      "text/plain": `${SITE_URL}/llms.txt`,
+    },
+  },
 };
 
 export function pageMeta({ title, description, path, ogType = "website" }) {

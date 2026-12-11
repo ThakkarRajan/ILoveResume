@@ -141,6 +141,8 @@ export default function Dashboard() {
       const provider = new GoogleAuthProvider();
       const result = await signInWithPopup(auth, provider);
       wakeBackend();
+      const { trackAuthSuccess } = await import("../../utils/analytics");
+      trackAuthSuccess(result);
       setUser(result.user);
       return result.user;
     } catch {
@@ -709,6 +711,8 @@ export default function Dashboard() {
     setProgress(100);
     setShowResultSkeleton(true);
     setLoadingPhase('idle');
+    const { trackResumeTailorComplete } = await import("../../utils/analytics");
+    trackResumeTailorComplete();
     setTimeout(() => router.push("/result"), 400);
     return { success: true };
   };
