@@ -18,7 +18,7 @@ const legalLinks = [
 ];
 
 const builders = [
-  { name: "Rajan", href: "https://rajan.codes" },
+  { name: "Rajan", href: "https://rajan-thakkar-gules.vercel.app/" },
   { name: "Aaftab", href: "https://aaftab.tech" },
 ];
 

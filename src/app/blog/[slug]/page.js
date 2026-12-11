@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import Link from "next/link";
 import { blogPosts } from "../../../data/blog-posts";
 import { postContent } from "../../../data/blog-content";
@@ -18,7 +19,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }) {
   const { slug } = await params;
   const post = blogPosts.find((p) => p.slug === slug);
-  if (!post) return { title: "Post Not Found" };
+  if (!post) notFound();
 
   const pageTitle = post.metaTitle ?? `${post.title} | ${SITE_NAME}`;
   const pageDescription = post.metaDescription ?? post.excerpt;
@@ -54,19 +55,7 @@ export default async function BlogPostPage({ params }) {
   const post = blogPosts.find((p) => p.slug === slug);
   const content = post ? postContent[slug] : null;
 
-  if (!post || !content) {
-    return (
-      <MarketingShell narrow footerClassName="mt-10">
-        <div className="py-12 text-center">
-          <h1 className="text-xl font-semibold text-zinc-900">Post not found</h1>
-          <p className="mt-2 text-sm text-zinc-600">That article may have moved or never existed.</p>
-          <Link href="/blog" className="btn btn-primary mt-6">
-            Back to blog
-          </Link>
-        </div>
-      </MarketingShell>
-    );
-  }
+  if (!post || !content) notFound();
 
   const postUrl = `${SITE_URL}/blog/${post.slug}`;
   const cover = getBlogCover(post.slug);

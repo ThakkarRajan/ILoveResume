@@ -69,6 +69,26 @@ const nextConfig = {
         permanent: true,
       },
       {
+        source: "/blog/sitemap.xml",
+        destination: "/sitemap.xml",
+        permanent: true,
+      },
+      {
+        source: "/blog/robots.txt",
+        destination: "/robots.txt",
+        permanent: true,
+      },
+      {
+        source: "/blog/llms.txt",
+        destination: "/llms.txt",
+        permanent: true,
+      },
+      {
+        source: "/blog/llms-full.txt",
+        destination: "/llms-full.txt",
+        permanent: true,
+      },
+      {
         source: "/:path*",
         has: [{ type: "host", value: "www.iloveresumes.ca" }],
         destination: "https://iloveresumes.ca/:path*",

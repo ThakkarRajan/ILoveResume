@@ -103,7 +103,12 @@ export default function Contact() {
       links: [
         { icon: Mail, label: "Email", value: "thakkarrajanca@gmail.com", href: "mailto:thakkarrajanca@gmail.com" },
         { icon: Github, label: "GitHub", value: "ThakkarRajan", href: "https://github.com/ThakkarRajan" },
-        { icon: ExternalLink, label: "Portfolio", value: "rajan.codes", href: "https://rajan.codes" },
+        {
+          icon: ExternalLink,
+          label: "Portfolio",
+          value: "rajan-thakkar-gules.vercel.app",
+          href: "https://rajan-thakkar-gules.vercel.app/",
+        },
       ],
     },
     {
